@@ -1,0 +1,18 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "database/queries"
+    schema: "database/migrations"
+    gen:
+      go:
+        package: "db"
+        out: "database/models"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_empty_slices: true
+        overrides:
+          - column: "places.address"
+            go_type:
+                import: "github.com/hayden36/place-ratings/nominatim"
+                type: "AddressData"
+                pointer: false
