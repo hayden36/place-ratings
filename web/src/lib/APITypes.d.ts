@@ -1,0 +1,41 @@
+export interface Place {
+    place_id: number;
+    osm_type: string;
+    osm_id: number;
+    type: string;
+    name: string;
+    display_name: string;
+    address: PlaceAddress;
+    created_at: Date;
+    lat: number;
+    lon: number;
+    feature_id: string;
+}
+
+type PlaceAddress = {
+    house_number: string;
+    road: string;
+    town: string;
+    city: string;
+    state: string;
+    postcode: string;
+    country: string;
+}
+
+export interface Visit {
+    visit_id: number;
+    user_id: number;
+    rating: number | null;
+    content: string | null;
+    name: string
+    created_at: Date;
+    visited_at: Date
+    username: string;
+    feature_id: string;
+    error?: string
+}
+
+export interface User {
+    user_id: number;
+    username: string;
+}

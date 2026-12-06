@@ -1,0 +1,37 @@
+html {
+    font-family: sans-serif;
+}
+header {
+    display: flex;
+    background: mediumpurple;
+    margin: 0;
+    padding: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3rem;
+    text-align: center;
+}
+
+header > a {
+    flex-grow: 1;
+    color: white;
+    font-size: larger;
+}
+
+dialog::backdrop {
+    backdrop-filter: blur(2px);
+}
+
+.alert-box--error {
+    background: red;
+    color: white;
+    margin: 1rem;
+    padding: 1rem;
+}
+.alert-box--success {
+    background: green;
+    color: white;
+    margin: 1rem;
+    padding: 1rem;
+}
