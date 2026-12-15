@@ -27,17 +27,33 @@ export const load: PageServerLoad = async ({params, fetch}) => {
 };
 
 export const actions = {
-    newReview: async ({request, cookies}) => {
+    newVisit: async ({request, cookies}) => {
+
         let authCookie = cookies.get("session")
         const formData = await request.formData()
+
+        let featureId = formData.get("feature_id")?.toString();
+        if (featureId == null) {
+            return {success: false, error: "Invalid featureId."};
+        }
+
+
+        let rating = formData.get("rating")?.toString()
 
         let visit: Visit = {
             content: formData.get("content")?.toString() ?? null,
             created_at: new Date(Date.now()),
-            feature_id: formData.get("feature_id").toString(),
-            rating: Number(formData.get("stars")) ?? null,
+            feature_id: featureId,
+            rating: (rating == null || rating.trim() == "") ? null : Number(rating),
             visited_at: new Date(Date.parse(formData.get("review_date")?.toString() ?? Date.now().toString()))
         }
+
+        console.log(visit.visited_at)
+
+        if (visit.rating && (visit.rating > 5 || visit.rating < 1)) {
+            return {success: false, error: "Rating invalid."};
+        }
+
 
         const newReviewRequest = await fetch(API_HOST + "/visits", {
             method: "POST",
@@ -46,6 +62,12 @@ export const actions = {
                 'Cookie': `session=${authCookie}`
             }
         })
+        if (!newReviewRequest.ok) {
+            let body = await newReviewRequest.json()
+            return {success: false, error: body.error};
+        }
+
+        return {success: true}
         // console.info(newReviewRequest)
     }
 } satisfies Actions;

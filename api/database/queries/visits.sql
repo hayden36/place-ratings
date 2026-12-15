@@ -51,3 +51,18 @@ VALUES ((SELECT place_id FROM places WHERE feature_id = $1), $2, $3, $4, $5, $6)
 DELETE
 FROM visits
 WHERE visit_id = $1;
+
+-- name: GetVisitsByUserId :many
+SELECT v.visit_id,
+       v.place_id,
+       v.user_id,
+       v.rating,
+       v.content,
+       v.created_at,
+       v.visited_at,
+       p.feature_id,
+       p.name
+FROM visits v
+         JOIN places p ON v.place_id = p.place_id
+WHERE v.user_id = $1
+ORDER BY v.visit_id DESC;

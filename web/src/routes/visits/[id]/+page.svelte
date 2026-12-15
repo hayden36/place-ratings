@@ -14,9 +14,3 @@
 {#if data.username == data.visit.username}
     <button>Delete visit</button>
 {/if}
-
-
-<details>
-    <summary>raw json</summary>
-    <p>Visit: {JSON.stringify(data.visit)}</p>
-</details>

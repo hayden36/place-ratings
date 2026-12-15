@@ -4,12 +4,13 @@
     let {data}: PageProps = $props();
 </script>
 <svelte:head>
-    <title>{data.user.username}'s account</title>
+    <title>{data.user.username}'s profile</title>
 </svelte:head>
-<h1>User #{data.user.user_id}</h1>
-<p>{data.user.username}</p>
-<p>more info coming soon!</p>
-<details>
-    <summary>raw json</summary>
-    <p>user: {JSON.stringify(data.user)}</p>
-</details>
+<h1>Visits by {data.user.username}</h1>
+<ul>
+    {#each data.visits as visit}
+        <li>
+            <a href={`/visits/${visit.visit_id}`}>{visit.name}</a> on {new Date(visit.visited_at).toDateString()}
+        </li>
+    {/each}
+</ul>

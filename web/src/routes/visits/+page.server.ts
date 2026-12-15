@@ -18,6 +18,4 @@ export const load: PageServerLoad = async ({}) => {
             error(500, "Failed to contact API. Try again later.")
         }
     }
-
-
 };

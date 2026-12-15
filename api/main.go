@@ -66,6 +66,7 @@ func main() {
 	mux.HandleFunc("POST /users/login", srv.logInUser)
 	mux.HandleFunc("POST /users/register", srv.registerUser)
 	mux.HandleFunc("GET /users/{userId}", srv.getUserById)
+	mux.Handle("GET /users/{userId}/visits", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getVisitsByUserId)))
 
 	httpSrv := http.Server{
 		Addr:         ":8080",

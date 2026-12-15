@@ -20,7 +20,3 @@
         </li>
     {/each}
 </ul>
-<details>
-    <summary>raw json</summary>
-    <p>Review: {JSON.stringify(data.visits)}</p>
-</details>

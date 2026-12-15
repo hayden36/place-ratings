@@ -16,7 +16,7 @@ import (
 )
 
 type Visit struct {
-	Rating    *int16  `json:"stars"`
+	Rating    *int16  `json:"rating"`
 	Content   *string `json:"content"`
 	VisitedAt string  `json:"visited_at"`
 	FeatureId string  `json:"feature_id"`
@@ -90,7 +90,7 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 	user, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
 	if err != nil {
 		log.Printf("postNewReview: %s\n", err)
-		w.WriteHeader(500)
+		w.WriteHeader(http.StatusUnauthorized)
 		writeJSON(w, map[string]string{"error:": "unauthorized"})
 		return
 	}
@@ -113,7 +113,7 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if visit.Rating != nil && (*visit.Rating > 5 || *visit.Rating < 1) {
-		log.Printf("rating is out of range\n")
+		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]string{"error": "rating is out of range"})
 		return
 	}
@@ -134,4 +134,24 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 		log.Println(err)
 		return
 	}
+}
+
+func (s *Server) getVisitsByUserId(w http.ResponseWriter, r *http.Request) {
+	id, parseErr := strconv.ParseInt(r.PathValue("userId"), 10, 32)
+	if parseErr != nil {
+		w.WriteHeader(500)
+		writeJSON(w, map[string]string{"error": "invalid user id"})
+		return
+	}
+
+	visits, err := s.q.GetVisitsByUserId(r.Context(), int32(id))
+
+	if err != nil {
+		log.Println(err)
+		// TODO
+		return
+	}
+
+	writeJSON(w, visits)
+
 }

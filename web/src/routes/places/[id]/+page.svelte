@@ -1,13 +1,13 @@
 <script lang="ts">
     import type {PageProps} from './$types';
-    import {Map, setWorkerUrl, Marker} from 'maplibre-gl';
+    import {Map, Marker, setWorkerUrl} from 'maplibre-gl';
     import 'maplibre-gl/dist/maplibre-gl.css';
     import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 
 
     setWorkerUrl(workerUrl);
 
-    let {data}: PageProps = $props();
+    let {data, form}: PageProps = $props();
     $effect(() => {
             // @ts-ignore
             const map = new Map({
@@ -17,7 +17,7 @@
                 zoom: 13,
                 interactive: false
             });
-            const marker = new Marker()
+            new Marker()
                 .setLngLat([data.place.lon, data.place.lat])
                 .addTo(map);
         }
@@ -35,19 +35,24 @@
 <div id="map" style="height: 400px"></div>
 <h2>Reviews</h2>
 <button command="show-modal" commandfor="addReviewDialog">Add Review</button>
+{#if form?.success == false}
+    <p class="alert-box--error">Error: {(form ?? "Uncaught error")?.error}</p>
+{/if}
+
 
 <dialog id="addReviewDialog">
-    <form method="POST" action={`/places/${data.place.osm_type}${data.place.osm_id}?/newReview`}>
+    <form method="POST" action="?/newVisit">
         <input name="feature_id" type="hidden" readonly value={data.place.feature_id}>
         <label>
             Date
             <!--            are we serious?? -->
-            <input name="review_date" type="date" value={new Date(Date.now()).toISOString().split("T")[0]}>
+            <input name="review_date" type="date" required value={new Date(Date.now()).toISOString().split("T")[0]}>
+            <input name="review_time" type="time" required value={new Date(Date.now()).toISOString().split("T")[1]}>
         </label>
         <br>
         <label>
             Stars
-            <input name="stars" type="number" step="1" min="1" max="5">
+            <input name="rating" type="number" step="0.5" min="1" max="10" value="null">
         </label>
         <br>
         <label>
@@ -62,23 +67,16 @@
 {#if data.reviews == null || data.reviews.length == 0 }
     <p>No reviews</p>
 {:else}
-<p>{data.reviews.length} review(s)</p>
+    <p>{data.reviews.length} review(s)</p>
 {/if}
 <ul>
     {#each data.reviews as review}
         <li>
             <p>
-                <a href={`../visits/${review.visit_id}`}>Visit by {review.username}, {review.rating}
-                    stars</a>
+                <a href={`../visits/${review.visit_id}`}>Visit by {review.username} {#if review.rating} {review.rating}/5 stars{/if}</a>
                 <br>
                 {review.content}
             </p>
         </li>
     {/each}
 </ul>
-<hr>
-<details>
-    <summary>raw json</summary>
-    <p>Place: {JSON.stringify(data.place)}</p>
-    <p>Reviews: {JSON.stringify(data.reviews)}</p>
-</details>

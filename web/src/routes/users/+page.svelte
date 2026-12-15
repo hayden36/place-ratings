@@ -18,7 +18,3 @@
         </li>
     {/each}
 </ul>
-<details>
-    <summary>raw json</summary>
-    <p>users: {JSON.stringify(data.users)}</p>
-</details>
