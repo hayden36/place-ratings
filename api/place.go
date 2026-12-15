@@ -64,10 +64,7 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) {
 	}
 	osmType := strings.ToUpper(r.PathValue("featureId")[0:1])
 
-	place, err := s.q.GetPlaceByFeatureId(r.Context(), db.GetPlaceByFeatureIdParams{
-		OsmType: osmType,
-		OsmID:   int64(osmId),
-	})
+	place, err := s.q.GetPlaceByFeatureId(r.Context(), r.PathValue("featureId"))
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -87,11 +84,11 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) {
 				OsmID:       nominatimFeature.Features[0].Properties.OsmID,
 				Type:        nominatimFeature.Features[0].Properties.Type,
 				Name:        nominatimFeature.Features[0].Properties.Name,
-				DisplayName: pgtype.Text{String: nominatimFeature.Features[0].Properties.DisplayName, Valid: true},
+				DisplayName: &nominatimFeature.Features[0].Properties.DisplayName,
 				Address:     nominatimFeature.Features[0].Properties.Address,
 				Lon:         float64(nominatimFeature.Features[0].Geometry.Coordinates[0]),
 				Lat:         float64(nominatimFeature.Features[0].Geometry.Coordinates[1]),
-				ExpiresAt:   pgtype.Date{Time: time.Now().AddDate(0, 0, 7), Valid: true},
+				ExpiresAt:   pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, 7), Valid: true},
 			})
 			if err != nil {
 				log.Println(err)

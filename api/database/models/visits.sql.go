@@ -23,18 +23,31 @@ func (q *Queries) DeleteVisit(ctx context.Context, visitID int32) error {
 }
 
 const getAllVisits = `-- name: GetAllVisits :many
-SELECT visit_id, user_id, rating, content, created_at, visited_at
-FROM visits
-ORDER BY visited_at DESC
+SELECT v.visit_id,
+       v.user_id,
+       v.rating,
+       v.content,
+       v.created_at,
+       v.visited_at,
+       v.place_id,
+       u.username,
+       p.name
+FROM visits v
+         JOIN users u ON u.user_id = v.user_id
+         JOIN places p ON v.place_id = p.place_id
+ORDER BY v.visited_at DESC
 `
 
 type GetAllVisitsRow struct {
 	VisitID   int32              `json:"visit_id"`
 	UserID    int32              `json:"user_id"`
-	Rating    pgtype.Numeric     `json:"rating"`
-	Content   pgtype.Text        `json:"content"`
+	Rating    *int16             `json:"rating"`
+	Content   *string            `json:"content"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
+	PlaceID   int32              `json:"place_id"`
+	Username  string             `json:"username"`
+	Name      string             `json:"name"`
 }
 
 func (q *Queries) GetAllVisits(ctx context.Context) ([]GetAllVisitsRow, error) {
@@ -53,6 +66,9 @@ func (q *Queries) GetAllVisits(ctx context.Context) ([]GetAllVisitsRow, error) {
 			&i.Content,
 			&i.CreatedAt,
 			&i.VisitedAt,
+			&i.PlaceID,
+			&i.Username,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}
@@ -64,33 +80,39 @@ func (q *Queries) GetAllVisits(ctx context.Context) ([]GetAllVisitsRow, error) {
 	return items, nil
 }
 
-const getVisitById = `-- name: GetVisitById :one
-SELECT visit_id,
-       user_id,
-       rating,
-       content,
-       created_at,
-       visited_at,
-       (SELECT username FROM users WHERE users.user_id = v.user_id),
-       (SELECT CONCAT(p.osm_type, p.osm_id) FROM places p WHERE p.place_id = v.place_id) AS feature_id
+const getVisitByVisitId = `-- name: GetVisitByVisitId :one
+SELECT v.visit_id,
+       v.user_id,
+       v.rating,
+       v.content,
+       v.created_at,
+       v.visited_at,
+       u.username,
+       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+       p.name,
+       v.place_id
 FROM visits v
-WHERE visit_id = $1
+         JOIN places p ON v.place_id = p.place_id
+         JOIN users u ON v.user_id = u.user_id
+WHERE v.visit_id = $1
 `
 
-type GetVisitByIdRow struct {
+type GetVisitByVisitIdRow struct {
 	VisitID   int32              `json:"visit_id"`
 	UserID    int32              `json:"user_id"`
-	Rating    pgtype.Numeric     `json:"rating"`
-	Content   pgtype.Text        `json:"content"`
+	Rating    *int16             `json:"rating"`
+	Content   *string            `json:"content"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
 	Username  string             `json:"username"`
 	FeatureID interface{}        `json:"feature_id"`
+	Name      string             `json:"name"`
+	PlaceID   int32              `json:"place_id"`
 }
 
-func (q *Queries) GetVisitById(ctx context.Context, visitID int32) (GetVisitByIdRow, error) {
-	row := q.db.QueryRow(ctx, getVisitById, visitID)
-	var i GetVisitByIdRow
+func (q *Queries) GetVisitByVisitId(ctx context.Context, visitID int32) (GetVisitByVisitIdRow, error) {
+	row := q.db.QueryRow(ctx, getVisitByVisitId, visitID)
+	var i GetVisitByVisitIdRow
 	err := row.Scan(
 		&i.VisitID,
 		&i.UserID,
@@ -100,32 +122,37 @@ func (q *Queries) GetVisitById(ctx context.Context, visitID int32) (GetVisitById
 		&i.VisitedAt,
 		&i.Username,
 		&i.FeatureID,
+		&i.Name,
+		&i.PlaceID,
 	)
 	return i, err
 }
 
 const getVisitsByPlaceId = `-- name: GetVisitsByPlaceId :many
 SELECT v.visit_id,
-       user_id,
-       rating,
-       content,
-       created_at,
-       visited_at,
+       v.user_id,
+       v.rating,
+       v.content,
+       v.created_at,
+       v.visited_at,
        (SELECT username FROM users WHERE users.user_id = v.user_id),
-       (SELECT CONCAT(p.osm_type, p.osm_id) FROM places p WHERE p.place_id = v.place_id) AS feature_id
+       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+       v.place_id
 FROM visits v
+         JOIN places p ON v.place_id = p.place_id
 WHERE v.place_id = $1
 `
 
 type GetVisitsByPlaceIdRow struct {
 	VisitID   int32              `json:"visit_id"`
 	UserID    int32              `json:"user_id"`
-	Rating    pgtype.Numeric     `json:"rating"`
-	Content   pgtype.Text        `json:"content"`
+	Rating    *int16             `json:"rating"`
+	Content   *string            `json:"content"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
 	Username  string             `json:"username"`
 	FeatureID interface{}        `json:"feature_id"`
+	PlaceID   int32              `json:"place_id"`
 }
 
 func (q *Queries) GetVisitsByPlaceId(ctx context.Context, placeID int32) ([]GetVisitsByPlaceIdRow, error) {
@@ -146,6 +173,7 @@ func (q *Queries) GetVisitsByPlaceId(ctx context.Context, placeID int32) ([]GetV
 			&i.VisitedAt,
 			&i.Username,
 			&i.FeatureID,
+			&i.PlaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -157,23 +185,23 @@ func (q *Queries) GetVisitsByPlaceId(ctx context.Context, placeID int32) ([]GetV
 	return items, nil
 }
 
-const insertVisits = `-- name: InsertVisits :exec
+const insertVisit = `-- name: InsertVisit :exec
 INSERT INTO visits (place_id, user_id, rating, content, created_at, visited_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ((SELECT place_id FROM places WHERE feature_id = $1), $2, $3, $4, $5, $6)
 `
 
-type InsertVisitsParams struct {
-	PlaceID   int32              `json:"place_id"`
+type InsertVisitParams struct {
+	FeatureID string             `json:"feature_id"`
 	UserID    int32              `json:"user_id"`
-	Rating    pgtype.Numeric     `json:"rating"`
-	Content   pgtype.Text        `json:"content"`
+	Rating    *int16             `json:"rating"`
+	Content   *string            `json:"content"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
 }
 
-func (q *Queries) InsertVisits(ctx context.Context, arg InsertVisitsParams) error {
-	_, err := q.db.Exec(ctx, insertVisits,
-		arg.PlaceID,
+func (q *Queries) InsertVisit(ctx context.Context, arg InsertVisitParams) error {
+	_, err := q.db.Exec(ctx, insertVisit,
+		arg.FeatureID,
 		arg.UserID,
 		arg.Rating,
 		arg.Content,

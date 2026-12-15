@@ -51,16 +51,17 @@ func main() {
 
 	srv := Server{q: db.New(pool)}
 
-	mux.HandleFunc("GET /visits", srv.getRecentVisits)
-	mux.Handle("GET /visits/{visitId}", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getVisitById)))
+	mux.Handle("GET /visits", http.HandlerFunc(srv.getRecentVisits))
+	mux.Handle("GET /visits/{visitId}", http.HandlerFunc(srv.getVisitById))
 	mux.HandleFunc("POST /visits", srv.postNewVisit)
 	//mux.HandleFunc("DELETE /visits", srv.deleteVisit)
 
-	mux.Handle("GET /places", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getAllPlaces)))
+	mux.Handle("GET /places", http.HandlerFunc(srv.getAllPlaces))
 	mux.HandleFunc("GET /places/search", srv.searchPlaces)
-	mux.HandleFunc("GET /places/{featureId}", srv.getPlaceByFeatureId)
-	mux.HandleFunc("GET /places/{featureId}/visits", srv.getVisitsByFeatureId)
+	mux.Handle("GET /places/{featureId}", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getPlaceByFeatureId)))
+	mux.Handle("GET /places/{featureId}/visits", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getVisitsByFeatureId)))
 
+	mux.Handle("GET /me", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getCurrentUser)))
 	mux.HandleFunc("GET /users", srv.getAllUsers)
 	mux.HandleFunc("POST /users/login", srv.logInUser)
 	mux.HandleFunc("POST /users/register", srv.registerUser)

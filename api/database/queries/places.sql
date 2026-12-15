@@ -6,15 +6,13 @@ ORDER BY place_id;
 -- name: GetPlaceByFeatureId :one
 SELECT *
 FROM places
-WHERE osm_type = $1
-  AND osm_id = $2
+WHERE feature_id = $1
 LIMIT 1;
 
 -- name: GetPlaceIdFromFeatureId :one
 SELECT place_id
 FROM places
-WHERE osm_type = $1
-  AND osm_id = $2;
+WHERE feature_id = $1;
 
 -- name: InsertPlace :one
 INSERT INTO places(osm_type, osm_id, type, name, display_name, address, lon, lat, expires_at)

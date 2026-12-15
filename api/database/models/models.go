@@ -15,12 +15,13 @@ type Place struct {
 	OsmID       int64                 `json:"osm_id"`
 	Type        string                `json:"type"`
 	Name        string                `json:"name"`
-	DisplayName pgtype.Text           `json:"display_name"`
+	DisplayName *string               `json:"display_name"`
 	Address     nominatim.AddressData `json:"address"`
 	Lon         float64               `json:"lon"`
 	Lat         float64               `json:"lat"`
 	CreatedAt   pgtype.Timestamptz    `json:"created_at"`
-	ExpiresAt   pgtype.Date           `json:"expires_at"`
+	ExpiresAt   pgtype.Timestamptz    `json:"expires_at"`
+	FeatureID   string                `json:"feature_id"`
 }
 
 type User struct {
@@ -32,7 +33,7 @@ type User struct {
 type UserSession struct {
 	SessionID string             `json:"session_id"`
 	UserID    int32              `json:"user_id"`
-	UserAgent pgtype.Text        `json:"user_agent"`
+	UserAgent *string            `json:"user_agent"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 }
 
@@ -40,8 +41,8 @@ type Visit struct {
 	VisitID   int32              `json:"visit_id"`
 	PlaceID   int32              `json:"place_id"`
 	UserID    int32              `json:"user_id"`
-	Rating    pgtype.Numeric     `json:"rating"`
-	Content   pgtype.Text        `json:"content"`
+	Rating    *int16             `json:"rating"`
+	Content   *string            `json:"content"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
 }

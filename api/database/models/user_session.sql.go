@@ -18,7 +18,7 @@ insert into user_sessions(session_id, user_id, user_agent, expires_at) VALUES ($
 type InsertUserSessionParams struct {
 	SessionID string             `json:"session_id"`
 	UserID    int32              `json:"user_id"`
-	UserAgent pgtype.Text        `json:"user_agent"`
+	UserAgent *string            `json:"user_agent"`
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 }
 

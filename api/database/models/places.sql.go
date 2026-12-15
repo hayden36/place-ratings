@@ -13,7 +13,7 @@ import (
 )
 
 const getAllPlaces = `-- name: GetAllPlaces :many
-SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at
+SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
 FROM places
 ORDER BY place_id
 `
@@ -39,6 +39,7 @@ func (q *Queries) GetAllPlaces(ctx context.Context) ([]Place, error) {
 			&i.Lat,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.FeatureID,
 		); err != nil {
 			return nil, err
 		}
@@ -51,20 +52,14 @@ func (q *Queries) GetAllPlaces(ctx context.Context) ([]Place, error) {
 }
 
 const getPlaceByFeatureId = `-- name: GetPlaceByFeatureId :one
-SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at
+SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
 FROM places
-WHERE osm_type = $1
-  AND osm_id = $2
+WHERE feature_id = $1
 LIMIT 1
 `
 
-type GetPlaceByFeatureIdParams struct {
-	OsmType string `json:"osm_type"`
-	OsmID   int64  `json:"osm_id"`
-}
-
-func (q *Queries) GetPlaceByFeatureId(ctx context.Context, arg GetPlaceByFeatureIdParams) (Place, error) {
-	row := q.db.QueryRow(ctx, getPlaceByFeatureId, arg.OsmType, arg.OsmID)
+func (q *Queries) GetPlaceByFeatureId(ctx context.Context, featureID string) (Place, error) {
+	row := q.db.QueryRow(ctx, getPlaceByFeatureId, featureID)
 	var i Place
 	err := row.Scan(
 		&i.PlaceID,
@@ -78,6 +73,7 @@ func (q *Queries) GetPlaceByFeatureId(ctx context.Context, arg GetPlaceByFeature
 		&i.Lat,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.FeatureID,
 	)
 	return i, err
 }
@@ -85,17 +81,11 @@ func (q *Queries) GetPlaceByFeatureId(ctx context.Context, arg GetPlaceByFeature
 const getPlaceIdFromFeatureId = `-- name: GetPlaceIdFromFeatureId :one
 SELECT place_id
 FROM places
-WHERE osm_type = $1
-  AND osm_id = $2
+WHERE feature_id = $1
 `
 
-type GetPlaceIdFromFeatureIdParams struct {
-	OsmType string `json:"osm_type"`
-	OsmID   int64  `json:"osm_id"`
-}
-
-func (q *Queries) GetPlaceIdFromFeatureId(ctx context.Context, arg GetPlaceIdFromFeatureIdParams) (int32, error) {
-	row := q.db.QueryRow(ctx, getPlaceIdFromFeatureId, arg.OsmType, arg.OsmID)
+func (q *Queries) GetPlaceIdFromFeatureId(ctx context.Context, featureID string) (int32, error) {
+	row := q.db.QueryRow(ctx, getPlaceIdFromFeatureId, featureID)
 	var place_id int32
 	err := row.Scan(&place_id)
 	return place_id, err
@@ -104,7 +94,7 @@ func (q *Queries) GetPlaceIdFromFeatureId(ctx context.Context, arg GetPlaceIdFro
 const insertPlace = `-- name: InsertPlace :one
 INSERT INTO places(osm_type, osm_id, type, name, display_name, address, lon, lat, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at
+RETURNING place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
 `
 
 type InsertPlaceParams struct {
@@ -112,11 +102,11 @@ type InsertPlaceParams struct {
 	OsmID       int64                 `json:"osm_id"`
 	Type        string                `json:"type"`
 	Name        string                `json:"name"`
-	DisplayName pgtype.Text           `json:"display_name"`
+	DisplayName *string               `json:"display_name"`
 	Address     nominatim.AddressData `json:"address"`
 	Lon         float64               `json:"lon"`
 	Lat         float64               `json:"lat"`
-	ExpiresAt   pgtype.Date           `json:"expires_at"`
+	ExpiresAt   pgtype.Timestamptz    `json:"expires_at"`
 }
 
 func (q *Queries) InsertPlace(ctx context.Context, arg InsertPlaceParams) (Place, error) {
@@ -144,6 +134,7 @@ func (q *Queries) InsertPlace(ctx context.Context, arg InsertPlaceParams) (Place
 		&i.Lat,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.FeatureID,
 	)
 	return i, err
 }

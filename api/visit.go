@@ -8,16 +8,18 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
+	"time"
 
 	db "github.com/hayden36/place-ratings/database/models"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Visit struct {
-	Stars *uint8 `json:"stars"`
-	Body  string `json:"body"`
-	//Date  string `json:"date"`
+	Rating    *int16  `json:"stars"`
+	Content   *string `json:"content"`
+	VisitedAt string  `json:"visited_at"`
+	FeatureId string  `json:"feature_id"`
 }
 
 func (s *Server) getRecentVisits(w http.ResponseWriter, r *http.Request) {
@@ -33,10 +35,10 @@ func (s *Server) getVisitById(w http.ResponseWriter, r *http.Request) {
 	id, parseErr := strconv.ParseInt(r.PathValue("visitId"), 10, 32)
 	if parseErr != nil {
 		w.WriteHeader(500)
-		writeJSON(w,map[string]string{"error":"invalid visit id"})
+		writeJSON(w, map[string]string{"error": "invalid visit id"})
 		return
 	}
-	visit, visitErr := s.q.GetVisitById(r.Context(), int32(id))
+	visit, visitErr := s.q.GetVisitByVisitId(r.Context(), int32(id))
 	if visitErr != nil {
 		if errors.Is(visitErr, pgx.ErrNoRows) {
 			w.WriteHeader(http.StatusNotFound)
@@ -55,17 +57,8 @@ func (s *Server) getVisitsByFeatureId(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	osmId, parseErr := strconv.ParseUint(r.PathValue("featureId")[1:], 10, 64)
-	if parseErr != nil {
-		log.Println(parseErr)
-		return
-	}
-	osmType := strings.ToUpper(r.PathValue("featureId")[0:1])
 
-	placeId, placeErr := s.q.GetPlaceIdFromFeatureId(r.Context(), db.GetPlaceIdFromFeatureIdParams{
-		OsmType: osmType,
-		OsmID:   int64(osmId),
-	})
+	placeId, placeErr := s.q.GetPlaceIdFromFeatureId(r.Context(), r.PathValue("featureId"))
 
 	if placeErr != nil {
 		if errors.Is(placeErr, pgx.ErrNoRows) {
@@ -110,6 +103,35 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("user: %+v\n", user)
+	//log.Printf("user: %+v\n", user)
 	log.Printf("visit: %+v\n", visit)
+
+	visitedAtTime, err := time.Parse(time.RFC3339, visit.VisitedAt)
+	if err != nil {
+		log.Printf("time parse err: %v\n", err)
+		return
+	}
+
+	if visit.Rating != nil && (*visit.Rating > 5 || *visit.Rating < 1) {
+		log.Printf("rating is out of range\n")
+		writeJSON(w, map[string]string{"error": "rating is out of range"})
+		return
+	}
+
+	err = s.q.InsertVisit(r.Context(), db.InsertVisitParams{
+		FeatureID: visit.FeatureId,
+		UserID:    user.UserID,
+		Rating:    visit.Rating,
+		Content:   visit.Content,
+		CreatedAt: pgtype.Timestamptz{
+			Time:  time.Now(),
+			Valid: true,
+		},
+		VisitedAt: pgtype.Date{Time: visitedAtTime, Valid: true},
+	})
+
+	if err != nil {
+		log.Println(err)
+		return
+	}
 }

@@ -115,10 +115,6 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) {
 	err = s.q.InsertUserSession(request.Context(), db.InsertUserSessionParams{
 		SessionID: sessionId,
 		UserID:    user.UserID,
-		UserAgent: pgtype.Text{
-			String: request.UserAgent(),
-			Valid:  true,
-		},
 		ExpiresAt: pgtype.Timestamptz{
 			Time:  time.Now().AddDate(0, 0, 7),
 			Valid: true,
@@ -186,5 +182,28 @@ func (s *Server) getUserById(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+	writeJSON(w, user)
+}
+
+func (s *Server) getCurrentUser(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie("session")
+	if err != nil {
+		log.Println(err)
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]string{"error": "invalid session cookie"})
+		return
+	}
+
+	user, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			w.WriteHeader(http.StatusUnauthorized)
+			writeJSON(w, map[string]string{"error": "invalid session cookie"})
+			return
+		}
+		log.Println(err)
+		return
+	}
 	writeJSON(w, user)
 }
