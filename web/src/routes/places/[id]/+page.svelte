@@ -24,7 +24,7 @@
     );
 </script>
 <svelte:head>
-    <title>{data.place.name} Reviews</title>
+    <title>{data.place.name} visits</title>
 </svelte:head>
 <h1>{data.place.name}</h1>
 <h2>{data.place.display_name}</h2>
@@ -33,8 +33,8 @@
     <p>Enable JavaScript to view the map.</p>
 </noscript>
 <div id="map" style="height: 400px"></div>
-<h2>Reviews</h2>
-<button command="show-modal" commandfor="addReviewDialog">Add Review</button>
+<h2>Visits</h2>
+<button command="show-modal" commandfor="addReviewDialog">Add Visit</button>
 {#if form?.success == false}
     <p class="alert-box--error">Error: {(form ?? "Uncaught error")?.error}</p>
 {/if}
@@ -46,8 +46,7 @@
         <label>
             Date
             <!--            are we serious?? -->
-            <input name="review_date" type="date" required value={new Date(Date.now()).toISOString().split("T")[0]}>
-            <input name="review_time" type="time" required value={new Date(Date.now()).toISOString().split("T")[1]}>
+            <input name="visit_date" type="date" required value={new Date(Date.now()).toISOString().split("T")[0]}>
         </label>
         <br>
         <label>
@@ -56,7 +55,7 @@
         </label>
         <br>
         <label>
-            Review text
+            Visit text
             <textarea name="content" maxlength="500"></textarea>
         </label>
         <br>
@@ -64,16 +63,18 @@
     </form>
     <button commandfor="addReviewDialog" command="close">Close</button>
 </dialog>
-{#if data.reviews == null || data.reviews.length == 0 }
-    <p>No reviews</p>
+{#if data.visits == null || data.visits.length == 0 }
+    <p>No visits</p>
 {:else}
-    <p>{data.reviews.length} review(s)</p>
+    <p>{data.visits.length} review(s)</p>
 {/if}
 <ul>
-    {#each data.reviews as review}
+    {#each data.visits as review}
         <li>
             <p>
-                <a href={`../visits/${review.visit_id}`}>Visit by {review.username} {#if review.rating} {review.rating}/5 stars{/if}</a>
+                <a href={`../visits/${review.visit_id}`}>Visit by {review.username}
+                    {#if review.rating} {review.rating}/5 stars{/if}
+                </a>
                 <br>
                 {review.content}
             </p>

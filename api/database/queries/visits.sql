@@ -1,4 +1,4 @@
--- name: GetAllVisits :many
+-- name: GetVisits :many
 SELECT v.visit_id,
        v.user_id,
        v.rating,
@@ -11,7 +11,8 @@ SELECT v.visit_id,
 FROM visits v
          JOIN users u ON u.user_id = v.user_id
          JOIN places p ON v.place_id = p.place_id
-ORDER BY v.visited_at DESC;
+ORDER BY v.visited_at
+LIMIT sqlc.arg('limit')::INT OFFSET sqlc.arg('offset')::INT;
 
 -- name: GetVisitByVisitId :one
 SELECT v.visit_id,

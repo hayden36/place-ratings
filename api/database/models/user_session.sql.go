@@ -22,6 +22,9 @@ type InsertUserSessionParams struct {
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 }
 
+// InsertUserSession
+//
+//	insert into user_sessions(session_id, user_id, user_agent, expires_at) VALUES ($1, $2, $3, $4)
 func (q *Queries) InsertUserSession(ctx context.Context, arg InsertUserSessionParams) error {
 	_, err := q.db.Exec(ctx, insertUserSession,
 		arg.SessionID,

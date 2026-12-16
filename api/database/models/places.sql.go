@@ -18,6 +18,11 @@ FROM places
 ORDER BY place_id
 `
 
+// GetAllPlaces
+//
+//	SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
+//	FROM places
+//	ORDER BY place_id
 func (q *Queries) GetAllPlaces(ctx context.Context) ([]Place, error) {
 	rows, err := q.db.Query(ctx, getAllPlaces)
 	if err != nil {
@@ -58,6 +63,12 @@ WHERE feature_id = $1
 LIMIT 1
 `
 
+// GetPlaceByFeatureId
+//
+//	SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
+//	FROM places
+//	WHERE feature_id = $1
+//	LIMIT 1
 func (q *Queries) GetPlaceByFeatureId(ctx context.Context, featureID string) (Place, error) {
 	row := q.db.QueryRow(ctx, getPlaceByFeatureId, featureID)
 	var i Place
@@ -84,6 +95,11 @@ FROM places
 WHERE feature_id = $1
 `
 
+// GetPlaceIdFromFeatureId
+//
+//	SELECT place_id
+//	FROM places
+//	WHERE feature_id = $1
 func (q *Queries) GetPlaceIdFromFeatureId(ctx context.Context, featureID string) (int32, error) {
 	row := q.db.QueryRow(ctx, getPlaceIdFromFeatureId, featureID)
 	var place_id int32
@@ -109,6 +125,11 @@ type InsertPlaceParams struct {
 	ExpiresAt   pgtype.Timestamptz    `json:"expires_at"`
 }
 
+// InsertPlace
+//
+//	INSERT INTO places(osm_type, osm_id, type, name, display_name, address, lon, lat, expires_at)
+//	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+//	RETURNING place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
 func (q *Queries) InsertPlace(ctx context.Context, arg InsertPlaceParams) (Place, error) {
 	row := q.db.QueryRow(ctx, insertPlace,
 		arg.OsmType,

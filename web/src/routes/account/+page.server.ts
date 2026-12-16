@@ -14,7 +14,6 @@ export const actions = {
             loginRequest = await fetch(API_HOST + "/users/login", {
                 method: "POST",
                 body: JSON.stringify({username,password, "turnstile_response": cfTurnstileResponse}),
-                credentials: "include",
                 headers: {
                     "Content-Type": "application/json"
                 }

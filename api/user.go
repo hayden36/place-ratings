@@ -90,12 +90,18 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) {
 
 	user, err := s.q.GetUserByUsername(request.Context(), authenticationRequest.Username)
 	if err != nil {
-		log.Println(err)
+		// meaning the username does not exist
+		if errors.Is(err, pgx.ErrNoRows) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		log.Printf("logInUser: %v", err)
 		return
 	}
 	hashErr := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(authenticationRequest.Password))
 	if hashErr != nil {
-		log.Println(hashErr)
+		w.WriteHeader(http.StatusInternalServerError)
+		log.Printf("logInUser: %v", hashErr)
 		return
 	}
 

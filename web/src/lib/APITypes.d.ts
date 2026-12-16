@@ -29,7 +29,7 @@ export interface Visit {
     content: string | null;
     name: string
     created_at: Date;
-    visited_at: Date
+    visited_at: string;
     username: string;
     feature_id: string;
     error?: string

@@ -1,23 +1,29 @@
-import {redirect} from '@sveltejs/kit';
+import {error, redirect} from '@sveltejs/kit';
 import type {Handle} from '@sveltejs/kit/hooks';
+import {API_HOST} from "$app/env/private"
 
 const PUBLIC_ROUTES = new Set(['/', '/account']);
 
 export const handle: Handle = async ({event, resolve}) => {
 
     let authCookie = event.cookies.get("session") ?? null
-    // const userInfoRequest = await fetch(API_HOST + "/me", {
-    //     method: "GET",
-    //     headers: {
-    //         'Cookie': `session=${authCookie}`
-    //     }
-    // })
-    //
-    // if (!userInfoRequest.ok) {
-    //     authCookie = null
-    //     event.locals.user = null
-    //     event.cookies.delete("session")
-    // } else {
+    try {
+        const userInfoRequest = await fetch(API_HOST + "/me", {
+            method: "GET",
+            headers: {
+                'Cookie': `session=${authCookie}`
+            }
+        })
+
+        if (!userInfoRequest.ok) {
+            authCookie = null
+            event.locals.user = null
+            event.cookies.delete("session")
+        }
+    } catch (e) {
+        error(503,"Unable to connect to backend.")
+    }
+    // else {
     //     event.locals.user = await userInfoRequest.json()
     // }
     // if ((!event.locals.user && !authCookie) && !PUBLIC_ROUTES.has(event.route.id ?? '')) {

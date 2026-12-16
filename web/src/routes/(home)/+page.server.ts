@@ -1,13 +1,13 @@
 import type {PageServerLoad} from './$types';
-import { redirect} from "@sveltejs/kit";
+import {API_HOST} from "$app/env/private"
+import type {Visit} from "#lib/APITypes";
 
 export const load: PageServerLoad = async ({cookies}) => {
-    let authCookie = cookies.get("session")
-    if (authCookie == null) {
-        redirect(307, "/account")
+let visitsRequest = await fetch(API_HOST+"/visits")
+    const visits: Visit[] = await visitsRequest.json()
+    // TOOD: check for errors
+    return {
+        visits: visits
     }
-    // let verifyRequest = await fetch("http://dev-01.hc.internal:8080/users/verify", {
-    //     body: JSON.stringify(authCookie),
-    //     method: "POST"
-    // })
+
 };

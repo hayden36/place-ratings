@@ -23,7 +23,10 @@ type Visit struct {
 }
 
 func (s *Server) getRecentVisits(w http.ResponseWriter, r *http.Request) {
-	visits, visitErr := s.q.GetAllVisits(r.Context())
+	visits, visitErr := s.q.GetVisits(r.Context(), db.GetVisitsParams{
+		Offset: 0,
+		Limit:  10,
+	})
 	if visitErr != nil {
 		log.Println(visitErr)
 		return
@@ -104,9 +107,9 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	//log.Printf("user: %+v\n", user)
-	log.Printf("visit: %+v\n", visit)
+	//log.Printf("visit: %+v\n", visit)
 
-	visitedAtTime, err := time.Parse(time.RFC3339, visit.VisitedAt)
+	visitedAtTime, err := time.Parse(time.DateOnly, visit.VisitedAt)
 	if err != nil {
 		log.Printf("time parse err: %v\n", err)
 		return

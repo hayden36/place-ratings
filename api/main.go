@@ -1,13 +1,17 @@
+//go:generate sqlc generate
+
 package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"time"
 
 	db "github.com/hayden36/place-ratings/database/models"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -27,6 +31,11 @@ func (s *Server) AuthenticationMiddleware(next http.Handler) http.Handler {
 
 		_, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				w.WriteHeader(http.StatusUnauthorized)
+				writeJSON(w, map[string]string{"error:": "missing session id"})
+				return
+			}
 			log.Printf("AuthenticationMiddleware: %s\n", err)
 			w.WriteHeader(500)
 			writeJSON(w, map[string]string{"error:": "invalid session id"})

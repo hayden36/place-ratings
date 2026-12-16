@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({params, fetch}) => {
 
     return {
         place: placeJSON,
-        reviews: reviewsJSON
+        visits: reviewsJSON
     };
 };
 
@@ -37,7 +37,6 @@ export const actions = {
             return {success: false, error: "Invalid featureId."};
         }
 
-
         let rating = formData.get("rating")?.toString()
 
         let visit: Visit = {
@@ -45,10 +44,8 @@ export const actions = {
             created_at: new Date(Date.now()),
             feature_id: featureId,
             rating: (rating == null || rating.trim() == "") ? null : Number(rating),
-            visited_at: new Date(Date.parse(formData.get("review_date")?.toString() ?? Date.now().toString()))
+            visited_at: formData.get("review_date")?.toString() ?? new Date(Date.now()).toISOString()
         }
-
-        console.log(visit.visited_at)
 
         if (visit.rating && (visit.rating > 5 || visit.rating < 1)) {
             return {success: false, error: "Rating invalid."};
