@@ -231,6 +231,16 @@ func (s *Server) getVisitsByUserId(w http.ResponseWriter, r *http.Request) *appE
 			ErrorCode:       http.StatusBadRequest,
 		}
 	}
+	_, err := s.q.GetUserById(r.Context(), int32(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "Invalid user id",
+				ErrorCode:       http.StatusNotFound,
+			}
+		}
+	}
 
 	visits, err := s.q.GetVisitsByUserId(r.Context(), int32(id))
 	if err != nil {
