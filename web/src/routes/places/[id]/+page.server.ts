@@ -23,9 +23,8 @@ export const load: PageServerLoad = async ({params, fetch}) => {
 };
 
 export const actions = {
-    newVisit: async ({request, cookies}) => {
+    newVisit: async ({request, fetch}) => {
 
-        let authCookie = cookies.get("session")
         const formData = await request.formData()
 
         let featureId = formData.get("feature_id")?.toString();
@@ -50,10 +49,7 @@ export const actions = {
 
         const newReviewRequest = await fetch(API_HOST + "/visits", {
             method: "POST",
-            body: JSON.stringify(visit),
-            headers: {
-                'Cookie': `session=${authCookie}`
-            }
+            body: JSON.stringify(visit)
         })
         if (!newReviewRequest.ok) {
             let body = await newReviewRequest.json()

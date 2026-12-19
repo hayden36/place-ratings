@@ -38,4 +38,5 @@ export interface Visit {
 export interface User {
     user_id: number;
     username: string;
+    avg_rating: number;
 }

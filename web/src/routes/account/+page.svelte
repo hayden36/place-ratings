@@ -1,7 +1,8 @@
 <script lang="ts">
     import type {PageProps} from './$types';
+    import {TURNSTILE_SITEKEY} from "$app/env/public"
 
-    let {data, form}: PageProps = $props();
+    let {form}: PageProps = $props();
 </script>
 
 <svelte:head>
@@ -21,8 +22,7 @@
 {/if}
 
 {#snippet cf_turnstile()}
-<!--    <div class="cf-turnstile" data-sitekey="0x4AAAAAAEiM0yvzhy6bbt6X" data-appearance="always"></div>-->
-    <div class="cf-turnstile" data-sitekey="1x00000000000000000000AA" data-appearance="always"></div>
+    <div class="cf-turnstile" data-sitekey={TURNSTILE_SITEKEY} data-appearance="interaction-only"></div>
     <noscript>JavaScript is required to show a Turnstile challenge.</noscript>
 {/snippet}
 

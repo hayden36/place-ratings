@@ -218,6 +218,12 @@ func (s *Server) deleteVisitById(w http.ResponseWriter, r *http.Request) *appErr
 		}
 		w.WriteHeader(http.StatusOK)
 		w.Write(nil)
+	} else {
+		return &appError{
+			UnderlyingError: errors.New("user does not own specified visit"),
+			UserMessage:     "You cannot delete this visit",
+			ErrorCode:       http.StatusForbidden,
+		}
 	}
 	return nil
 }

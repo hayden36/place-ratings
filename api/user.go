@@ -62,32 +62,22 @@ func authenticateUser(w http.ResponseWriter, request *http.Request) (Authenticat
 
 	if !cfResult.Success {
 		// fixme
-		w.WriteHeader(401)
-		err := errors.New("failed turnstile challenge")
-		log.Printf("%s: %+v\n", err, cfResult)
-		w.Write(nil)
-		return AuthenticationRequest{}, err
+		return AuthenticationRequest{}, turnstile.ErrFailedTurnstile
 	}
 	return authenticationRequest, nil
 
 }
 
-func (s *Server) getAllUsers(w http.ResponseWriter, r *http.Request) *appError {
-	users, err := s.q.GetAllUsers(r.Context())
-	if err != nil {
-		return &appError{
-			UnderlyingError: err,
-			UserMessage:     "Error retrieving list of users",
-			ErrorCode:       http.StatusInternalServerError,
-		}
-	}
-	writeJSON(w, http.StatusOK, users)
-	return nil
-}
-
 func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appError {
 	authenticationRequest, err := authenticateUser(w, request)
 	if err != nil {
+		if errors.Is(err, turnstile.ErrFailedTurnstile) {
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "Failed Turnstile challenge",
+				ErrorCode:       http.StatusBadRequest,
+			}
+		}
 		return &appError{
 			UnderlyingError: err,
 			UserMessage:     "Error logging in user",
@@ -147,15 +137,7 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appErr
 			ErrorCode:       http.StatusInternalServerError,
 		}
 	}
-	jsonData, err := json.Marshal(cookie)
-	if err != nil {
-		return &appError{
-			UnderlyingError: err,
-			UserMessage:     "Error logging in user",
-			ErrorCode:       http.StatusInternalServerError,
-		}
-	}
-	writeJSON(w, http.StatusOK, jsonData)
+	writeJSON(w, http.StatusOK, cookie)
 	return nil
 }
 
@@ -196,6 +178,19 @@ func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) *app
 
 	w.WriteHeader(http.StatusOK)
 	w.Write(nil)
+	return nil
+}
+
+func (s *Server) getAllUsers(w http.ResponseWriter, r *http.Request) *appError {
+	users, err := s.q.GetAllUsers(r.Context())
+	if err != nil {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error retrieving list of users",
+			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+	writeJSON(w, http.StatusOK, users)
 	return nil
 }
 

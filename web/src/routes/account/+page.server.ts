@@ -4,38 +4,26 @@ import {API_HOST} from "$app/env/private"
 
 export const actions = {
     login: async ({cookies, request}) => {
-        let loginRequest;
-        let form = await request.formData()
-        let username = form.get("username") || ""
-        let password = form.get("password")
-        let cfTurnstileResponse = form.get("cf-turnstile-response")
+        const form = await request.formData()
+        const username = form.get("username") || ""
+        const password = form.get("password")
+        const cfTurnstileResponse = form.get("cf-turnstile-response")
 
-        try {
-            loginRequest = await fetch(API_HOST + "/users/login", {
-                method: "POST",
-                body: JSON.stringify({username,password, "turnstile_response": cfTurnstileResponse}),
-                headers: {
-                    "Content-Type": "application/json"
-                }
-            })
-        } catch (_e: any) {
-            let e: Error = _e
-            console.log(e)
-            if (e.message == "fetch failed") {
-                return {success: false, error: "Failed to connect to API."};
+        const loginRequest = await fetch(API_HOST + "/users/login", {
+            method: "POST",
+            body: JSON.stringify({username, password, "turnstile_response": cfTurnstileResponse}),
+            headers: {
+                "Content-Type": "application/json"
             }
-            return {success: false, error: (e as Error).message};
-        }
-        if (!loginRequest.ok) {
-            if (loginRequest.status == 404) {
-                return {success: false, error: "Invalid credentials"};
-            }
-            if (loginRequest.status == 401) {
-                return {success: false, error: "Failed Turnstile challenge"};
-            }
-            return {success: false, error: "Unknown error"}
-        }
+        })
         const loginRequestData = await loginRequest.json()
+
+
+        if (!loginRequest.ok) {
+            return {success: false, error: loginRequestData.error};
+        }
+
+
         cookies.set("session", loginRequestData.Value, {
             path: "/",
             secure: false,
@@ -53,7 +41,7 @@ export const actions = {
         redirect(303, "/")
 
     },
-    register: async ({ request}) => {
+    register: async ({request}) => {
         try {
             let form = await request.formData()
             let username = form.get("username")
@@ -62,7 +50,7 @@ export const actions = {
 
             let loginRequest = await fetch(API_HOST + "/users/register", {
                 method: "POST",
-                body: JSON.stringify({username,password, "turnstile_response": cfTurnstileResponse}),
+                body: JSON.stringify({username, password, "turnstile_response": cfTurnstileResponse}),
                 credentials: "include",
                 headers: {
                     "Content-Type": "application/json"

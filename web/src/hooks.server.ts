@@ -21,7 +21,7 @@ export const handle: Handle = async ({event, resolve}) => {
             event.cookies.delete("session")
         }
     } catch (e) {
-        error(503,"Unable to connect to backend.")
+        error(503, "Unable to connect to backend.")
     }
     // else {
     //     event.locals.user = await userInfoRequest.json()

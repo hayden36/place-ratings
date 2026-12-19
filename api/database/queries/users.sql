@@ -4,9 +4,14 @@ FROM users
 ORDER BY user_id;
 
 -- name: GetUserById :one
-SELECT user_id, username
-FROM users
-WHERE user_id = $1;
+SELECT u.user_id,
+       u.username,
+       COALESCE(AVG(v.rating), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types
+FROM users u
+         -- left join for users that have no visits
+         LEFT JOIN visits v ON v.user_id = u.user_id
+WHERE u.user_id = $1
+GROUP BY u.username, u.user_id;
 
 -- name: GetUserByUsername :one
 SELECT user_id, username, password_hash

@@ -10,10 +10,10 @@ export const load: PageServerLoad = async ({params, fetch}) => {
     let visitsJSON: Visit[] = await visits.json()
 
     if (user.status != 200) {
-        error(404, userJSON.error)
+        error(user.status, userJSON.error)
     }
     if (visits.status != 200) {
-        error(404, visitsJSON.error)
+        error(visits.status, visitsJSON.error)
     }
 
     return {

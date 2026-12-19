@@ -46,25 +46,36 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 }
 
 const getUserById = `-- name: GetUserById :one
-SELECT user_id, username
-FROM users
-WHERE user_id = $1
+SELECT u.user_id,
+       u.username,
+       COALESCE(AVG(v.rating), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types
+FROM users u
+         -- left join for users that have no visits
+         LEFT JOIN visits v ON v.user_id = u.user_id
+WHERE u.user_id = $1
+GROUP BY u.username, u.user_id
 `
 
 type GetUserByIdRow struct {
-	UserID   int32  `json:"user_id"`
-	Username string `json:"username"`
+	UserID    int32       `json:"user_id"`
+	Username  string      `json:"username"`
+	AvgRating interface{} `json:"avg_rating"`
 }
 
 // GetUserById
 //
-//	SELECT user_id, username
-//	FROM users
-//	WHERE user_id = $1
+//	SELECT u.user_id,
+//	       u.username,
+//	       COALESCE(AVG(v.rating), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types
+//	FROM users u
+//	         -- left join for users that have no visits
+//	         LEFT JOIN visits v ON v.user_id = u.user_id
+//	WHERE u.user_id = $1
+//	GROUP BY u.username, u.user_id
 func (q *Queries) GetUserById(ctx context.Context, userID int32) (GetUserByIdRow, error) {
 	row := q.db.QueryRow(ctx, getUserById, userID)
 	var i GetUserByIdRow
-	err := row.Scan(&i.UserID, &i.Username)
+	err := row.Scan(&i.UserID, &i.Username, &i.AvgRating)
 	return i, err
 }
 
