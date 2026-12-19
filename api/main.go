@@ -19,31 +19,46 @@ import (
 type Server struct {
 	q *db.Queries
 }
+type userKey struct{}
 
-func (s *Server) AuthenticationMiddleware(next http.Handler) http.Handler {
+type routeHandler func(w http.ResponseWriter, r *http.Request) *appError
+
+func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, cookieErr := r.Cookie("session")
 		if cookieErr != nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			writeJSON(w, map[string]any{"error": "session cookie missing"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "session cookie missing"})
 			return
 		}
 
-		_, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
+		user, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				w.WriteHeader(http.StatusUnauthorized)
-				writeJSON(w, map[string]string{"error:": "missing session id"})
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid session id"})
 				return
 			}
-			log.Printf("AuthenticationMiddleware: %s\n", err)
-			w.WriteHeader(500)
-			writeJSON(w, map[string]string{"error:": "invalid session id"})
+			log.Println(err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		ctx := context.WithValue(r.Context(), userKey{}, user)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+type appError struct {
+	UnderlyingError error
+	UserMessage     string
+	ErrorCode       int
+}
+
+func (fn routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if err := fn(w, r); err != nil {
+		log.Printf("%v\n", err.UnderlyingError)
+		writeJSON(w, err.ErrorCode, map[string]string{"error": err.UserMessage})
+		return
+	}
 }
 
 func main() {
@@ -52,30 +67,39 @@ func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
 	mux := http.NewServeMux()
+
 	pool, err := pgxpool.New(context.Background(), os.Getenv("POSTGRES_CONNECTION_STRING"))
 	if err != nil {
-		log.Println(err)
+		log.Fatalln(err)
+	}
+	err = pool.Ping(context.Background())
+	if err != nil {
+		log.Fatalln(err)
 	}
 	defer pool.Close()
 
 	srv := Server{q: db.New(pool)}
 
-	mux.Handle("GET /visits", http.HandlerFunc(srv.getRecentVisits))
-	mux.Handle("GET /visits/{visitId}", http.HandlerFunc(srv.getVisitById))
-	mux.HandleFunc("POST /visits", srv.postNewVisit)
-	//mux.HandleFunc("DELETE /visits", srv.deleteVisit)
+	protectedRoute := func(h http.Handler) http.Handler {
+		return srv.requireAuth(h)
+	}
 
-	mux.Handle("GET /places", http.HandlerFunc(srv.getAllPlaces))
-	mux.HandleFunc("GET /places/search", srv.searchPlaces)
-	mux.Handle("GET /places/{featureId}", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getPlaceByFeatureId)))
-	mux.Handle("GET /places/{featureId}/visits", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getVisitsByFeatureId)))
+	mux.Handle("GET /visits", protectedRoute(routeHandler(srv.getRecentVisits)))
+	mux.Handle("GET /visits/{visitId}", protectedRoute(routeHandler(srv.getVisitById)))
+	mux.Handle("POST /visits", protectedRoute(routeHandler(srv.postNewVisit)))
+	mux.Handle("DELETE /visits/{visitId}", protectedRoute(routeHandler(srv.deleteVisitById)))
 
-	mux.Handle("GET /me", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getCurrentUser)))
-	mux.HandleFunc("GET /users", srv.getAllUsers)
-	mux.HandleFunc("POST /users/login", srv.logInUser)
-	mux.HandleFunc("POST /users/register", srv.registerUser)
-	mux.HandleFunc("GET /users/{userId}", srv.getUserById)
-	mux.Handle("GET /users/{userId}/visits", srv.AuthenticationMiddleware(http.HandlerFunc(srv.getVisitsByUserId)))
+	mux.Handle("GET /places", protectedRoute(routeHandler(srv.getAllPlaces)))
+	mux.Handle("GET /places/search", protectedRoute(routeHandler(srv.searchPlaces)))
+	mux.Handle("GET /places/{featureId}", protectedRoute(routeHandler(srv.getPlaceByFeatureId)))
+	mux.Handle("GET /places/{featureId}/visits", protectedRoute(routeHandler(srv.getVisitsByFeatureId)))
+
+	mux.Handle("GET /me", protectedRoute(routeHandler(srv.getCurrentUser)))
+	mux.Handle("GET /users", protectedRoute(routeHandler(srv.getAllUsers)))
+	mux.Handle("POST /users/login", routeHandler(srv.logInUser))
+	mux.Handle("POST /users/register", routeHandler(srv.registerUser))
+	mux.Handle("GET /users/{userId}", protectedRoute(routeHandler(srv.getUserById)))
+	mux.Handle("GET /users/{userId}/visits", protectedRoute(routeHandler(srv.getVisitsByUserId)))
 
 	httpSrv := http.Server{
 		Addr:         ":8080",

@@ -1,14 +1,26 @@
 -- name: GetAllUsers :many
-select user_id, username from users order by user_id;
+SELECT user_id, username
+FROM users
+ORDER BY user_id;
 
 -- name: GetUserById :one
-select user_id, username from users where user_id = $1;
+SELECT user_id, username
+FROM users
+WHERE user_id = $1;
 
 -- name: GetUserByUsername :one
-select user_id, username, password_hash from users where username = $1;
+SELECT user_id, username, password_hash
+FROM users
+WHERE username = $1;
 
 -- name: InsertUser :exec
-insert into users (username, password_hash) values ($1, $2);
+INSERT INTO users (username, password_hash)
+VALUES ($1, $2);
 
 -- name: GetUserBySessionId :one
-select u.user_id,u.username from users u where u.user_id in (select us.user_id from user_sessions us where us.session_id = $1);
+SELECT u.user_id, u.username
+FROM users u
+         JOIN user_sessions us ON us.user_id = u.user_id
+WHERE us.session_id = $1
+  AND us.expires_at > NOW();
+

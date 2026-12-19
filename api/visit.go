@@ -3,8 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -22,88 +22,109 @@ type Visit struct {
 	FeatureId string  `json:"feature_id"`
 }
 
-func (s *Server) getRecentVisits(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getRecentVisits(w http.ResponseWriter, r *http.Request) *appError {
 	visits, visitErr := s.q.GetVisits(r.Context(), db.GetVisitsParams{
 		Offset: 0,
 		Limit:  10,
 	})
 	if visitErr != nil {
-		log.Println(visitErr)
-		return
+		return &appError{
+			UnderlyingError: visitErr,
+			UserMessage:     "Error retrieving visits",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	writeJSON(w, visits)
+	writeJSON(w, http.StatusOK, visits)
+	return nil
 }
 
-func (s *Server) getVisitById(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getVisitById(w http.ResponseWriter, r *http.Request) *appError {
 	id, parseErr := strconv.ParseInt(r.PathValue("visitId"), 10, 32)
 	if parseErr != nil {
-		w.WriteHeader(500)
-		writeJSON(w, map[string]string{"error": "invalid visit id"})
-		return
+		return &appError{
+			UnderlyingError: parseErr,
+			UserMessage:     "invalid visit id",
+			ErrorCode:       http.StatusBadRequest,
+		}
 	}
 	visit, visitErr := s.q.GetVisitByVisitId(r.Context(), int32(id))
 	if visitErr != nil {
 		if errors.Is(visitErr, pgx.ErrNoRows) {
-			w.WriteHeader(http.StatusNotFound)
-			writeJSON(w, map[string]any{"error": "visit not found"})
-			return
+			return &appError{
+				UnderlyingError: visitErr,
+				UserMessage:     "Visit not found",
+				ErrorCode:       http.StatusNotFound,
+			}
 		}
-		log.Println(visitErr)
-		return
+		return &appError{
+			UnderlyingError: visitErr,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	writeJSON(w, visit)
+	writeJSON(w, http.StatusOK, visit)
+	return nil
 }
 
-func (s *Server) getVisitsByFeatureId(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getVisitsByFeatureId(w http.ResponseWriter, r *http.Request) *appError {
 	var featureIdRegex = regexp.MustCompile(`^/places/[NWR][0-9]+`)
 	if featureIdRegex.MatchString(r.URL.Path) != true {
-		w.WriteHeader(http.StatusBadRequest)
-		return
+		return &appError{
+			UnderlyingError: fmt.Errorf("feature id not did match regex: %v", r.URL.Path),
+			UserMessage:     "",
+			ErrorCode:       http.StatusBadRequest,
+		}
 	}
 
 	placeId, placeErr := s.q.GetPlaceIdFromFeatureId(r.Context(), r.PathValue("featureId"))
 
 	if placeErr != nil {
 		if errors.Is(placeErr, pgx.ErrNoRows) {
-			writeJSON(w, map[string]string{"error": "invalid feature id"})
-			return
+			return &appError{
+				UnderlyingError: placeErr,
+				UserMessage:     "Invalid place id",
+				ErrorCode:       http.StatusNotFound,
+			}
 		}
-		log.Println(placeErr)
-		return
+		return &appError{
+			UnderlyingError: placeErr,
+			UserMessage:     "",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	visits, visitErr := s.q.GetVisitsByPlaceId(r.Context(), placeId)
 	if visitErr != nil {
-		log.Println(visitErr)
-		return
+		return &appError{
+			UnderlyingError: visitErr,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	writeJSON(w, visits)
+	writeJSON(w, http.StatusOK, visits)
+	return nil
 }
 
-func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
+func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) *appError {
 
-	cookie, cookieErr := r.Cookie("session")
-	if cookieErr != nil {
-		log.Println("postNewVisit: no cookie")
-		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]any{"error": "provide authentication cookie"})
-		return
-	}
-
-	user, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
-	if err != nil {
-		log.Printf("postNewReview: %s\n", err)
-		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]string{"error:": "unauthorized"})
-		return
+	user, ok := r.Context().Value(userKey{}).(db.GetUserBySessionIdRow)
+	if !ok {
+		return &appError{
+			UnderlyingError: errors.New("could not get user from context"),
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	var visit Visit
 	requestBody, _ := io.ReadAll(r.Body)
-	err = json.Unmarshal(requestBody, &visit)
+	err := json.Unmarshal(requestBody, &visit)
 	if err != nil {
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	//log.Printf("user: %+v\n", user)
@@ -111,14 +132,19 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 
 	visitedAtTime, err := time.Parse(time.DateOnly, visit.VisitedAt)
 	if err != nil {
-		log.Printf("time parse err: %v\n", err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error parsing visit time",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	if visit.Rating != nil && (*visit.Rating > 5 || *visit.Rating < 1) {
-		w.WriteHeader(http.StatusBadRequest)
-		writeJSON(w, map[string]string{"error": "rating is out of range"})
-		return
+		return &appError{
+			UnderlyingError: errors.New("rating is outside of allowed range"),
+			UserMessage:     "Rating is outside of allowed range",
+			ErrorCode:       http.StatusBadRequest,
+		}
 	}
 
 	err = s.q.InsertVisit(r.Context(), db.InsertVisitParams{
@@ -134,27 +160,87 @@ func (s *Server) postNewVisit(w http.ResponseWriter, r *http.Request) {
 	})
 
 	if err != nil {
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error adding visit",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
+	w.WriteHeader(http.StatusOK)
+	w.Write(nil)
+	return nil
 }
 
-func (s *Server) getVisitsByUserId(w http.ResponseWriter, r *http.Request) {
+func (s *Server) deleteVisitById(w http.ResponseWriter, r *http.Request) *appError {
+	visitIdString := r.PathValue("visitId")
+	visitId, err := strconv.Atoi(visitIdString)
+	if err != nil {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "invalid visitId",
+			ErrorCode:       http.StatusNotFound,
+		}
+	}
+
+	user, ok := r.Context().Value(userKey{}).(db.GetUserBySessionIdRow)
+	if !ok {
+		return &appError{
+			UnderlyingError: errors.New("could not get user from request context"),
+			UserMessage:     "Unable to get user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+
+	visit, err := s.q.GetVisitByVisitId(r.Context(), int32(visitId))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "invalid visitId",
+				ErrorCode:       http.StatusNotFound,
+			}
+		}
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Internal Error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+
+	if visit.UserID == user.UserID {
+		err := s.q.DeleteVisit(r.Context(), int32(visitId))
+		if err != nil {
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "Unable to delete visit",
+				ErrorCode:       http.StatusInternalServerError,
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write(nil)
+	}
+	return nil
+}
+
+func (s *Server) getVisitsByUserId(w http.ResponseWriter, r *http.Request) *appError {
 	id, parseErr := strconv.ParseInt(r.PathValue("userId"), 10, 32)
 	if parseErr != nil {
-		w.WriteHeader(500)
-		writeJSON(w, map[string]string{"error": "invalid user id"})
-		return
+		return &appError{
+			UnderlyingError: parseErr,
+			UserMessage:     "Invalid user id",
+			ErrorCode:       http.StatusBadRequest,
+		}
 	}
 
 	visits, err := s.q.GetVisitsByUserId(r.Context(), int32(id))
-
 	if err != nil {
-		log.Println(err)
-		// TODO
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
-	writeJSON(w, visits)
-
+	writeJSON(w, http.StatusOK, visits)
+	return nil
 }

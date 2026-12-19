@@ -4,25 +4,21 @@ import {API_HOST} from "$app/env/private";
 import type {Place, Visit} from "#lib/APITypes.d.ts";
 
 export const load: PageServerLoad = async ({params, fetch}) => {
-
     const placeRequest = await fetch(API_HOST + "/places/" + params.id)
-    if (placeRequest.status != 200) {
-        error(404, "Invalid feature ID.")
+    const placeJSON: Place[] = await placeRequest.json()
+    if (!placeRequest.ok) {
+        error(placeRequest.status, placeJSON.error)
     }
-    let placeJSON: Place
-    let reviewsJSON: Visit[]
-    try {
-        placeJSON = await placeRequest.json()
-        const reviewRequest = await fetch(API_HOST + `/places/${params.id}/visits`)
-        reviewsJSON = await reviewRequest.json()
-    } catch (_e: any) {
-        const e: Error = _e
-        error(500, e.stack)
+
+    const visitsRequest = await fetch(API_HOST + `/places/${params.id}/visits`)
+    const visitsJSON: Visit[] = await visitsRequest.json()
+    if (!visitsRequest.ok) {
+        error(visitsRequest.status, visitsJSON.error)
     }
 
     return {
         place: placeJSON,
-        visits: reviewsJSON
+        visits: visitsJSON
     };
 };
 
@@ -44,7 +40,7 @@ export const actions = {
             created_at: new Date(Date.now()),
             feature_id: featureId,
             rating: (rating == null || rating.trim() == "") ? null : Number(rating),
-            visited_at: formData.get("review_date")?.toString() ?? new Date(Date.now()).toISOString()
+            visited_at: formData.get("visit_date")?.toString()
         }
 
         if (visit.rating && (visit.rating > 5 || visit.rating < 1)) {

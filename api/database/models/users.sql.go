@@ -10,7 +10,9 @@ import (
 )
 
 const getAllUsers = `-- name: GetAllUsers :many
-select user_id, username from users order by user_id
+SELECT user_id, username
+FROM users
+ORDER BY user_id
 `
 
 type GetAllUsersRow struct {
@@ -20,7 +22,9 @@ type GetAllUsersRow struct {
 
 // GetAllUsers
 //
-//	select user_id, username from users order by user_id
+//	SELECT user_id, username
+//	FROM users
+//	ORDER BY user_id
 func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 	rows, err := q.db.Query(ctx, getAllUsers)
 	if err != nil {
@@ -42,7 +46,9 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 }
 
 const getUserById = `-- name: GetUserById :one
-select user_id, username from users where user_id = $1
+SELECT user_id, username
+FROM users
+WHERE user_id = $1
 `
 
 type GetUserByIdRow struct {
@@ -52,7 +58,9 @@ type GetUserByIdRow struct {
 
 // GetUserById
 //
-//	select user_id, username from users where user_id = $1
+//	SELECT user_id, username
+//	FROM users
+//	WHERE user_id = $1
 func (q *Queries) GetUserById(ctx context.Context, userID int32) (GetUserByIdRow, error) {
 	row := q.db.QueryRow(ctx, getUserById, userID)
 	var i GetUserByIdRow
@@ -61,7 +69,11 @@ func (q *Queries) GetUserById(ctx context.Context, userID int32) (GetUserByIdRow
 }
 
 const getUserBySessionId = `-- name: GetUserBySessionId :one
-select u.user_id,u.username from users u where u.user_id in (select us.user_id from user_sessions us where us.session_id = $1)
+SELECT u.user_id, u.username
+FROM users u
+         JOIN user_sessions us ON us.user_id = u.user_id
+WHERE us.session_id = $1
+  AND us.expires_at > NOW()
 `
 
 type GetUserBySessionIdRow struct {
@@ -71,7 +83,11 @@ type GetUserBySessionIdRow struct {
 
 // GetUserBySessionId
 //
-//	select u.user_id,u.username from users u where u.user_id in (select us.user_id from user_sessions us where us.session_id = $1)
+//	SELECT u.user_id, u.username
+//	FROM users u
+//	         JOIN user_sessions us ON us.user_id = u.user_id
+//	WHERE us.session_id = $1
+//	  AND us.expires_at > NOW()
 func (q *Queries) GetUserBySessionId(ctx context.Context, sessionID string) (GetUserBySessionIdRow, error) {
 	row := q.db.QueryRow(ctx, getUserBySessionId, sessionID)
 	var i GetUserBySessionIdRow
@@ -80,12 +96,16 @@ func (q *Queries) GetUserBySessionId(ctx context.Context, sessionID string) (Get
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-select user_id, username, password_hash from users where username = $1
+SELECT user_id, username, password_hash
+FROM users
+WHERE username = $1
 `
 
 // GetUserByUsername
 //
-//	select user_id, username, password_hash from users where username = $1
+//	SELECT user_id, username, password_hash
+//	FROM users
+//	WHERE username = $1
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByUsername, username)
 	var i User
@@ -94,7 +114,8 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 }
 
 const insertUser = `-- name: InsertUser :exec
-insert into users (username, password_hash) values ($1, $2)
+INSERT INTO users (username, password_hash)
+VALUES ($1, $2)
 `
 
 type InsertUserParams struct {
@@ -104,7 +125,8 @@ type InsertUserParams struct {
 
 // InsertUser
 //
-//	insert into users (username, password_hash) values ($1, $2)
+//	INSERT INTO users (username, password_hash)
+//	VALUES ($1, $2)
 func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 	_, err := q.db.Exec(ctx, insertUser, arg.Username, arg.PasswordHash)
 	return err

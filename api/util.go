@@ -6,7 +6,7 @@ import (
 	"net/http"
 )
 
-func writeJSON(w http.ResponseWriter, v any) {
+func writeJSON(w http.ResponseWriter, code int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
 		log.Printf("writeJSON: %s", err)
@@ -15,5 +15,6 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 	//log.Printf("sending json: %s", body)
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
 	w.Write(body)
 }

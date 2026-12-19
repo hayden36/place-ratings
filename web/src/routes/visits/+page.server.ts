@@ -1,21 +1,24 @@
 import type {PageServerLoad} from "./$types"
 import {API_HOST} from "$app/env/private";
-import {error} from "@sveltejs/kit";
 import type {Visit} from "#lib/APITypes.d.ts";
+import {error} from "@sveltejs/kit";
 
-export const load: PageServerLoad = async ({}) => {
+export const load: PageServerLoad = async ({cookies}) => {
 
-    try {
-        const getVisitsRequest = await fetch(API_HOST + "/visits")
-        const visits: Visit[] = await getVisitsRequest.json()
-        // TOOD: check for errors
-        return {
-            visits: visits
+    let authCookie = cookies.get("session") ?? null
+    const visitsRequest = await fetch(API_HOST + "/visits", {
+        headers: {
+            'Cookie': `session=${authCookie}`
         }
-    } catch (_e: any) {
-        let e: Error = _e
-        if (e.message == "fetch failed") {
-            error(500, "Failed to contact API. Try again later.")
-        }
+    })
+    const visits: Visit[] = await visitsRequest.json()
+
+    if (!visitsRequest.ok) {
+        error(visitsRequest.status, visits.error)
     }
+    // TOOD: check for errors
+    return {
+        visits: visits
+    }
+
 };

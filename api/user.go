@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -20,6 +19,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 )
+
+type AuthenticationRequest struct {
+	Username            string `json:"username"`
+	Password            string `json:"password"`
+	CfTurnstileResponse string `json:"turnstile_response"`
+}
 
 func authenticateUser(w http.ResponseWriter, request *http.Request) (AuthenticationRequest, error) {
 	requestBody, err := io.ReadAll(request.Body)
@@ -56,6 +61,7 @@ func authenticateUser(w http.ResponseWriter, request *http.Request) (Authenticat
 	err = json.Unmarshal(body, &cfResult)
 
 	if !cfResult.Success {
+		// fixme
 		w.WriteHeader(401)
 		err := errors.New("failed turnstile challenge")
 		log.Printf("%s: %+v\n", err, cfResult)
@@ -66,48 +72,55 @@ func authenticateUser(w http.ResponseWriter, request *http.Request) (Authenticat
 
 }
 
-func (s *Server) getAllUsers(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getAllUsers(w http.ResponseWriter, r *http.Request) *appError {
 	users, err := s.q.GetAllUsers(r.Context())
 	if err != nil {
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error retrieving list of users",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	writeJSON(w, users)
+	writeJSON(w, http.StatusOK, users)
+	return nil
 }
 
-type AuthenticationRequest struct {
-	Username            string `json:"username"`
-	Password            string `json:"password"`
-	CfTurnstileResponse string `json:"turnstile_response"`
-}
-
-func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) {
+func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appError {
 	authenticationRequest, err := authenticateUser(w, request)
 	if err != nil {
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error logging in user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	user, err := s.q.GetUserByUsername(request.Context(), authenticationRequest.Username)
 	if err != nil {
 		// meaning the username does not exist
 		if errors.Is(err, pgx.ErrNoRows) {
-			w.WriteHeader(http.StatusNotFound)
-			return
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "Invalid credentials",
+				ErrorCode:       http.StatusBadRequest,
+			}
 		}
-		log.Printf("logInUser: %v", err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 	hashErr := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(authenticationRequest.Password))
 	if hashErr != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		log.Printf("logInUser: %v", hashErr)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error logging in user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
-	key := make([]byte, 10)
-	_, _ = rand.Read(key)
-	sessionId := fmt.Sprintf("%x", key)
+	sessionId := rand.Text()
 
 	cookie := http.Cookie{
 		Name:     "session",
@@ -128,22 +141,32 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) {
 	})
 
 	if err != nil {
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error logging in user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 	jsonData, err := json.Marshal(cookie)
 	if err != nil {
-		log.Println(err)
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error logging in user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Write(jsonData)
+	writeJSON(w, http.StatusOK, jsonData)
+	return nil
 }
 
-func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) {
+func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) *appError {
 	authenticationRequest, err := authenticateUser(w, request)
 	if err != nil {
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error registering user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	if len(authenticationRequest.Password) > 72 {
@@ -152,8 +175,11 @@ func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) {
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(authenticationRequest.Password), 14)
 	if err != nil {
-		log.Printf("%s\n", err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error registering user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
 	userErr := s.q.InsertUser(request.Context(), db.InsertUserParams{
@@ -161,55 +187,75 @@ func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) {
 		PasswordHash: string(hash),
 	})
 	if userErr != nil {
-		log.Println(userErr)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error registering user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
 
-	w.WriteHeader(200)
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte("ok"))
+	w.WriteHeader(http.StatusOK)
+	w.Write(nil)
+	return nil
 }
 
-func (s *Server) getUserById(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getUserById(w http.ResponseWriter, r *http.Request) *appError {
 
 	userId, parseErr := strconv.ParseInt(r.PathValue("userId"), 10, 32)
 	if parseErr != nil {
-		log.Println(parseErr)
-		return
+		return &appError{
+			UnderlyingError: parseErr,
+			UserMessage:     "Error parsing user id",
+			ErrorCode:       http.StatusBadRequest,
+		}
 	}
 	user, err := s.q.GetUserById(r.Context(), int32(userId))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			w.WriteHeader(http.StatusNotFound)
-			writeJSON(w, map[string]string{"error": "User not found."})
-			return
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "User not found",
+				ErrorCode:       http.StatusNotFound,
+			}
 		}
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	w.WriteHeader(http.StatusOK)
-	writeJSON(w, user)
+
+	writeJSON(w, http.StatusOK, user)
+	return nil
 }
 
-func (s *Server) getCurrentUser(w http.ResponseWriter, r *http.Request) {
+// todo: maybe this shouldn't be a function. instead, the frontend could handle this
+func (s *Server) getCurrentUser(w http.ResponseWriter, r *http.Request) *appError {
 	cookie, err := r.Cookie("session")
 	if err != nil {
-		log.Println(err)
-		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]string{"error": "invalid session cookie"})
-		return
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "missing session cookie",
+			ErrorCode:       http.StatusUnauthorized,
+		}
 	}
 
 	user, err := s.q.GetUserBySessionId(r.Context(), cookie.Value)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			w.WriteHeader(http.StatusUnauthorized)
-			writeJSON(w, map[string]string{"error": "invalid session cookie"})
-			return
+			return &appError{
+				UnderlyingError: err,
+				UserMessage:     "invalid session cookie",
+				ErrorCode:       http.StatusUnauthorized,
+			}
 		}
-		log.Println(err)
-		return
+		return &appError{
+			UnderlyingError: errors.New("error getting user from session id"),
+			UserMessage:     "internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
 	}
-	writeJSON(w, user)
+	writeJSON(w, http.StatusOK, user)
+	return nil
 }
