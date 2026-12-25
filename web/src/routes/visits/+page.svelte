@@ -1,5 +1,6 @@
 <script lang="ts">
     import type {PageProps} from './$types';
+    import VisitBullet from "#lib/components/VisitBullet.svelte";
 
     let {data}: PageProps = $props();
 </script>
@@ -11,12 +12,7 @@
 <ul>
     {#each data.visits as visit}
         <li>
-            <p>
-                <a href={`/visits/${visit.visit_id}`}>
-                    Visit by {visit.username} for {visit.name}. Stars: {visit.rating}/5
-                </a>
-            </p>
-            <p>{visit.content}</p>
+            <VisitBullet {visit} showsPlace={true}/>
         </li>
     {/each}
 </ul>

@@ -11,8 +11,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteUserSession = `-- name: DeleteUserSession :exec
+DELETE
+FROM user_sessions
+WHERE session_id = $1
+  AND user_id = $2
+`
+
+type DeleteUserSessionParams struct {
+	SessionID string `json:"session_id"`
+	UserID    int32  `json:"user_id"`
+}
+
+// DeleteUserSession
+//
+//	DELETE
+//	FROM user_sessions
+//	WHERE session_id = $1
+//	  AND user_id = $2
+func (q *Queries) DeleteUserSession(ctx context.Context, arg DeleteUserSessionParams) error {
+	_, err := q.db.Exec(ctx, deleteUserSession, arg.SessionID, arg.UserID)
+	return err
+}
+
 const insertUserSession = `-- name: InsertUserSession :exec
-insert into user_sessions(session_id, user_id, user_agent, expires_at) VALUES ($1, $2, $3, $4)
+INSERT INTO user_sessions(session_id, user_id, user_agent, expires_at)
+VALUES ($1, $2, $3, $4)
 `
 
 type InsertUserSessionParams struct {
@@ -24,7 +48,8 @@ type InsertUserSessionParams struct {
 
 // InsertUserSession
 //
-//	insert into user_sessions(session_id, user_id, user_agent, expires_at) VALUES ($1, $2, $3, $4)
+//	INSERT INTO user_sessions(session_id, user_id, user_agent, expires_at)
+//	VALUES ($1, $2, $3, $4)
 func (q *Queries) InsertUserSession(ctx context.Context, arg InsertUserSessionParams) error {
 	_, err := q.db.Exec(ctx, insertUserSession,
 		arg.SessionID,

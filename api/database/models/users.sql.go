@@ -10,21 +10,26 @@ import (
 )
 
 const getAllUsers = `-- name: GetAllUsers :many
-SELECT user_id, username
-FROM users
-ORDER BY user_id
+SELECT u.user_id, u.username, COALESCE(COUNT(v.*), 0) AS "num_visits"
+FROM users u
+         LEFT JOIN visits v ON v.user_id = u.user_id
+GROUP BY u.username, u.user_id
+ORDER BY u.user_id
 `
 
 type GetAllUsersRow struct {
-	UserID   int32  `json:"user_id"`
-	Username string `json:"username"`
+	UserID    int32       `json:"user_id"`
+	Username  string      `json:"username"`
+	NumVisits interface{} `json:"num_visits"`
 }
 
 // GetAllUsers
 //
-//	SELECT user_id, username
-//	FROM users
-//	ORDER BY user_id
+//	SELECT u.user_id, u.username, COALESCE(COUNT(v.*), 0) AS "num_visits"
+//	FROM users u
+//	         LEFT JOIN visits v ON v.user_id = u.user_id
+//	GROUP BY u.username, u.user_id
+//	ORDER BY u.user_id
 func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 	rows, err := q.db.Query(ctx, getAllUsers)
 	if err != nil {
@@ -34,7 +39,7 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 	items := []GetAllUsersRow{}
 	for rows.Next() {
 		var i GetAllUsersRow
-		if err := rows.Scan(&i.UserID, &i.Username); err != nil {
+		if err := rows.Scan(&i.UserID, &i.Username, &i.NumVisits); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -48,7 +53,7 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 const getUserById = `-- name: GetUserById :one
 SELECT u.user_id,
        u.username,
-       COALESCE(AVG(v.rating), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types
+       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
 FROM users u
          -- left join for users that have no visits
          LEFT JOIN visits v ON v.user_id = u.user_id
@@ -66,7 +71,7 @@ type GetUserByIdRow struct {
 //
 //	SELECT u.user_id,
 //	       u.username,
-//	       COALESCE(AVG(v.rating), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types
+//	       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
 //	FROM users u
 //	         -- left join for users that have no visits
 //	         LEFT JOIN visits v ON v.user_id = u.user_id

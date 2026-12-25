@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -62,7 +63,7 @@ func authenticateUser(w http.ResponseWriter, request *http.Request) (Authenticat
 
 	if !cfResult.Success {
 		// fixme
-		return AuthenticationRequest{}, turnstile.ErrFailedTurnstile
+		return AuthenticationRequest{}, fmt.Errorf("%w: %v", turnstile.ErrFailedTurnstile, cfResult.ErrorCodes)
 	}
 	return authenticationRequest, nil
 
@@ -246,11 +247,41 @@ func (s *Server) getCurrentUser(w http.ResponseWriter, r *http.Request) *appErro
 			}
 		}
 		return &appError{
-			UnderlyingError: errors.New("error getting user from session id"),
+			UnderlyingError: fmt.Errorf("getCurrentUser: error getting user from session id: %w", err),
 			UserMessage:     "internal error",
 			ErrorCode:       http.StatusInternalServerError,
 		}
 	}
 	writeJSON(w, http.StatusOK, user)
 	return nil
+}
+
+func (s *Server) logoutUser(w http.ResponseWriter, r *http.Request) *appError {
+
+	// cookie should be checked by middleware, so I don't think
+	// we need to handle cookie errors here
+	cookie, _ := r.Cookie("session")
+
+	user, ok := r.Context().Value(userKey{}).(db.GetUserBySessionIdRow)
+	if !ok {
+		return &appError{
+			UnderlyingError: errors.New("failed to get user from request context"),
+			UserMessage:     "Failed to logout user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+
+	err := s.q.DeleteUserSession(r.Context(), db.DeleteUserSessionParams{
+		SessionID: cookie.Value,
+		UserID:    user.UserID,
+	})
+	if err != nil {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Error logging out user",
+			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+	return nil
+
 }

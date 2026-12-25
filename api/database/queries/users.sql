@@ -1,12 +1,15 @@
 -- name: GetAllUsers :many
-SELECT user_id, username
-FROM users
-ORDER BY user_id;
+SELECT u.user_id, u.username, COALESCE(COUNT(v.*), 0) AS "num_visits"
+FROM users u
+         LEFT JOIN visits v ON v.user_id = u.user_id
+GROUP BY u.username, u.user_id
+ORDER BY u.user_id;
+
 
 -- name: GetUserById :one
 SELECT u.user_id,
        u.username,
-       COALESCE(AVG(v.rating), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types
+       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
 FROM users u
          -- left join for users that have no visits
          LEFT JOIN visits v ON v.user_id = u.user_id
@@ -28,4 +31,3 @@ FROM users u
          JOIN user_sessions us ON us.user_id = u.user_id
 WHERE us.session_id = $1
   AND us.expires_at > NOW();
-

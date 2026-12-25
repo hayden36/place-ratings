@@ -3,19 +3,17 @@
     import {Map, Marker, setWorkerUrl} from 'maplibre-gl';
     import 'maplibre-gl/dist/maplibre-gl.css';
     import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-
+    import VisitBullet from "#lib/components/VisitBullet.svelte";
 
     setWorkerUrl(workerUrl);
-
     let {data, form}: PageProps = $props();
     $effect(() => {
-            // @ts-ignore
             const map = new Map({
                 container: "map",
                 style: "https://tiles.openfreemap.org/styles/bright",
                 center: [data.place.lon, data.place.lat],
-                zoom: 13,
-                interactive: false
+                zoom: 14,
+                interactive: true
             });
             new Marker()
                 .setLngLat([data.place.lon, data.place.lat])
@@ -23,22 +21,6 @@
         }
     );
 </script>
-<svelte:head>
-    <title>{data.place.name} visits</title>
-</svelte:head>
-<h1>{data.place.name}</h1>
-<h2>{data.place.display_name}</h2>
-<hr>
-<noscript>
-    <p>Enable JavaScript to view the map.</p>
-</noscript>
-<div id="map" style="height: 400px"></div>
-<h2>Visits</h2>
-<button command="show-modal" commandfor="addReviewDialog">Add Visit</button>
-{#if form?.success == false}
-    <p class="alert-box--error">Error: {(form ?? "Uncaught error")?.error}</p>
-{/if}
-
 
 <dialog id="addReviewDialog">
     <form method="POST" action="?/newVisit">
@@ -63,21 +45,37 @@
     </form>
     <button commandfor="addReviewDialog" command="close">Close</button>
 </dialog>
+
+
+<svelte:head>
+    <title>{data.place.name} visits</title>
+</svelte:head>
+<h1>{data.place.name}</h1>
+<h2>{data.place.address.house_number} {data.place.address.road}, {data.place.address.town || data.place.address.city}
+    , {data.place.address.state}, {data.place.address.postcode}</h2>
+<h2>Average rating: {data.place.avg_rating}</h2>
+<hr>
+<noscript>
+    <p>Enable JavaScript to view the map.</p>
+</noscript>
+<div id="map" style="height: 400px"></div>
+<h2>Visits</h2>
+<button command="show-modal" commandfor="addReviewDialog">Add Visit</button>
+{#if form?.success == false}
+    <p class="alert-box--error">Error: {(form ?? "Uncaught error")?.error}</p>
+{/if}
+
+
 {#if data.visits == null || data.visits.length == 0 }
     <p>No visits</p>
 {:else}
-    <p>{data.visits.length} review(s)</p>
+    <p>{data.visits.length} visit(s)</p>
 {/if}
 <ul>
-    {#each data.visits as review}
+    {#each data.visits as visit}
         <li>
-            <p>
-                <a href={`../visits/${review.visit_id}`}>Visit by {review.username}
-                    {#if review.rating} {review.rating}/5 stars{/if}
-                </a>
-                <br>
-                {review.content}
-            </p>
+            <VisitBullet {visit} showsPlace={false}/>
+            <hr>
         </li>
     {/each}
 </ul>

@@ -29,7 +29,7 @@ func (s *Server) getRecentVisits(w http.ResponseWriter, r *http.Request) *appErr
 	})
 	if visitErr != nil {
 		return &appError{
-			UnderlyingError: visitErr,
+			UnderlyingError: fmt.Errorf("getRecentVisits: error getting visits: %w", visitErr),
 			UserMessage:     "Error retrieving visits",
 			ErrorCode:       http.StatusInternalServerError,
 		}

@@ -5,7 +5,7 @@ import type {Place, Visit} from "#lib/APITypes.d.ts";
 
 export const load: PageServerLoad = async ({params, fetch}) => {
     const placeRequest = await fetch(API_HOST + "/places/" + params.id)
-    const placeJSON: Place[] = await placeRequest.json()
+    const placeJSON: Place = await placeRequest.json()
     if (!placeRequest.ok) {
         error(placeRequest.status, placeJSON.error)
     }
@@ -60,5 +60,3 @@ export const actions = {
         // console.info(newReviewRequest)
     }
 } satisfies Actions;
-
-export const csr = true

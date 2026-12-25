@@ -2,7 +2,7 @@
     import './layout.css';
     import favicon from '#lib/assets/favicon.svg';
 
-    let {children} = $props();
+    let {children, data} = $props();
 </script>
 
 <svelte:head>
@@ -17,5 +17,10 @@
         <input type="search" placeholder="Search for a place" name="q">
         <button>Search</button>
     </form>
+    {#if data.user}
+        <form action="/account?/logout" method="POST">
+            <button>Logout</button>
+        </form>
+    {/if}
 </header>
 {@render children()}

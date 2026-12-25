@@ -1,4 +1,5 @@
 export interface Place {
+    num_visits: number;
     place_id: number;
     osm_type: string;
     osm_id: number;
@@ -10,6 +11,7 @@ export interface Place {
     lat: number;
     lon: number;
     feature_id: string;
+    avg_rating: number;
 }
 
 type PlaceAddress = {

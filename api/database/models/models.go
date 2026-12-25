@@ -11,8 +11,6 @@ import (
 
 type Place struct {
 	PlaceID     int32                 `json:"place_id"`
-	OsmType     string                `json:"osm_type"`
-	OsmID       int64                 `json:"osm_id"`
 	Type        string                `json:"type"`
 	Name        string                `json:"name"`
 	DisplayName *string               `json:"display_name"`
@@ -20,7 +18,7 @@ type Place struct {
 	Lon         float64               `json:"lon"`
 	Lat         float64               `json:"lat"`
 	CreatedAt   pgtype.Timestamptz    `json:"created_at"`
-	ExpiresAt   pgtype.Timestamptz    `json:"expires_at"`
+	ExpiresAt   pgtype.Date           `json:"expires_at"`
 	FeatureID   string                `json:"feature_id"`
 }
 

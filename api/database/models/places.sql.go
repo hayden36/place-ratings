@@ -13,38 +13,52 @@ import (
 )
 
 const getAllPlaces = `-- name: GetAllPlaces :many
-SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
-FROM places
-ORDER BY place_id
+SELECT p.feature_id, p.name, p.address, p.lat, p.lon, COALESCE(COUNT(v.*), 0) AS "num_visits"
+FROM places p
+         LEFT JOIN visits v ON p.place_id = v.place_id
+GROUP BY p.feature_id, p.name, p.address, p.lat, p.lon
+ORDER BY p.name
+LIMIT $1 OFFSET $2
 `
+
+type GetAllPlacesParams struct {
+	Limit  int32 `json:"limit"`
+	Offset int32 `json:"offset"`
+}
+
+type GetAllPlacesRow struct {
+	FeatureID string                `json:"feature_id"`
+	Name      string                `json:"name"`
+	Address   nominatim.AddressData `json:"address"`
+	Lat       float64               `json:"lat"`
+	Lon       float64               `json:"lon"`
+	NumVisits interface{}           `json:"num_visits"`
+}
 
 // GetAllPlaces
 //
-//	SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
-//	FROM places
-//	ORDER BY place_id
-func (q *Queries) GetAllPlaces(ctx context.Context) ([]Place, error) {
-	rows, err := q.db.Query(ctx, getAllPlaces)
+//	SELECT p.feature_id, p.name, p.address, p.lat, p.lon, COALESCE(COUNT(v.*), 0) AS "num_visits"
+//	FROM places p
+//	         LEFT JOIN visits v ON p.place_id = v.place_id
+//	GROUP BY p.feature_id, p.name, p.address, p.lat, p.lon
+//	ORDER BY p.name
+//	LIMIT $1 OFFSET $2
+func (q *Queries) GetAllPlaces(ctx context.Context, arg GetAllPlacesParams) ([]GetAllPlacesRow, error) {
+	rows, err := q.db.Query(ctx, getAllPlaces, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Place{}
+	items := []GetAllPlacesRow{}
 	for rows.Next() {
-		var i Place
+		var i GetAllPlacesRow
 		if err := rows.Scan(
-			&i.PlaceID,
-			&i.OsmType,
-			&i.OsmID,
-			&i.Type,
-			&i.Name,
-			&i.DisplayName,
-			&i.Address,
-			&i.Lon,
-			&i.Lat,
-			&i.CreatedAt,
-			&i.ExpiresAt,
 			&i.FeatureID,
+			&i.Name,
+			&i.Address,
+			&i.Lat,
+			&i.Lon,
+			&i.NumVisits,
 		); err != nil {
 			return nil, err
 		}
@@ -57,34 +71,63 @@ func (q *Queries) GetAllPlaces(ctx context.Context) ([]Place, error) {
 }
 
 const getPlaceByFeatureId = `-- name: GetPlaceByFeatureId :one
-SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
-FROM places
+SELECT p.place_id,
+       p.display_name,
+       p.name,
+       p.feature_id,
+       p.address,
+       p.lat,
+       p.lon,
+       p.expires_at,
+       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
+FROM places p
+         LEFT JOIN visits v ON v.place_id = p.place_id
 WHERE feature_id = $1
-LIMIT 1
+GROUP BY p.place_id, type, name, display_name, address, lon, lat,
+         feature_id
 `
+
+type GetPlaceByFeatureIdRow struct {
+	PlaceID     int32                 `json:"place_id"`
+	DisplayName *string               `json:"display_name"`
+	Name        string                `json:"name"`
+	FeatureID   string                `json:"feature_id"`
+	Address     nominatim.AddressData `json:"address"`
+	Lat         float64               `json:"lat"`
+	Lon         float64               `json:"lon"`
+	ExpiresAt   pgtype.Date           `json:"expires_at"`
+	AvgRating   interface{}           `json:"avg_rating"`
+}
 
 // GetPlaceByFeatureId
 //
-//	SELECT place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
-//	FROM places
+//	SELECT p.place_id,
+//	       p.display_name,
+//	       p.name,
+//	       p.feature_id,
+//	       p.address,
+//	       p.lat,
+//	       p.lon,
+//	       p.expires_at,
+//	       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
+//	FROM places p
+//	         LEFT JOIN visits v ON v.place_id = p.place_id
 //	WHERE feature_id = $1
-//	LIMIT 1
-func (q *Queries) GetPlaceByFeatureId(ctx context.Context, featureID string) (Place, error) {
+//	GROUP BY p.place_id, type, name, display_name, address, lon, lat,
+//	         feature_id
+func (q *Queries) GetPlaceByFeatureId(ctx context.Context, featureID string) (GetPlaceByFeatureIdRow, error) {
 	row := q.db.QueryRow(ctx, getPlaceByFeatureId, featureID)
-	var i Place
+	var i GetPlaceByFeatureIdRow
 	err := row.Scan(
 		&i.PlaceID,
-		&i.OsmType,
-		&i.OsmID,
-		&i.Type,
-		&i.Name,
 		&i.DisplayName,
-		&i.Address,
-		&i.Lon,
-		&i.Lat,
-		&i.CreatedAt,
-		&i.ExpiresAt,
+		&i.Name,
 		&i.FeatureID,
+		&i.Address,
+		&i.Lat,
+		&i.Lon,
+		&i.ExpiresAt,
+		&i.AvgRating,
 	)
 	return i, err
 }
@@ -107,33 +150,106 @@ func (q *Queries) GetPlaceIdFromFeatureId(ctx context.Context, featureID string)
 	return place_id, err
 }
 
+const getPlacesSortByNumberOfRatings = `-- name: GetPlacesSortByNumberOfRatings :many
+SELECT p.feature_id, p.name, p.address, p.lat, p.lon, COALESCE(COUNT(v.*), 0) AS "num_visits"
+FROM places p
+         JOIN visits v ON p.place_id = v.place_id
+GROUP BY p.feature_id, p.name, p.address, p.lat, p.lon
+ORDER BY "num_visits" DESC
+LIMIT $1
+`
+
+type GetPlacesSortByNumberOfRatingsRow struct {
+	FeatureID string                `json:"feature_id"`
+	Name      string                `json:"name"`
+	Address   nominatim.AddressData `json:"address"`
+	Lat       float64               `json:"lat"`
+	Lon       float64               `json:"lon"`
+	NumVisits interface{}           `json:"num_visits"`
+}
+
+// GetPlacesSortByNumberOfRatings
+//
+//	SELECT p.feature_id, p.name, p.address, p.lat, p.lon, COALESCE(COUNT(v.*), 0) AS "num_visits"
+//	FROM places p
+//	         JOIN visits v ON p.place_id = v.place_id
+//	GROUP BY p.feature_id, p.name, p.address, p.lat, p.lon
+//	ORDER BY "num_visits" DESC
+//	LIMIT $1
+func (q *Queries) GetPlacesSortByNumberOfRatings(ctx context.Context, limit int32) ([]GetPlacesSortByNumberOfRatingsRow, error) {
+	rows, err := q.db.Query(ctx, getPlacesSortByNumberOfRatings, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetPlacesSortByNumberOfRatingsRow{}
+	for rows.Next() {
+		var i GetPlacesSortByNumberOfRatingsRow
+		if err := rows.Scan(
+			&i.FeatureID,
+			&i.Name,
+			&i.Address,
+			&i.Lat,
+			&i.Lon,
+			&i.NumVisits,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertPlace = `-- name: InsertPlace :one
-INSERT INTO places(osm_type, osm_id, type, name, display_name, address, lon, lat, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
+INSERT INTO places(feature_id, type, name, display_name, address, lon, lat, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (feature_id) DO UPDATE SET type         = excluded.type,
+                                       display_name = excluded.display_name,
+                                       address      = excluded.address,
+                                       lat          = excluded.lat,
+                                       lon          = excluded.lon,
+                                       expires_at   = NOW() + '7 days'
+RETURNING display_name, feature_id, address, lat, lon, name, 0 AS avg_rating
 `
 
 type InsertPlaceParams struct {
-	OsmType     string                `json:"osm_type"`
-	OsmID       int64                 `json:"osm_id"`
+	FeatureID   string                `json:"feature_id"`
 	Type        string                `json:"type"`
 	Name        string                `json:"name"`
 	DisplayName *string               `json:"display_name"`
 	Address     nominatim.AddressData `json:"address"`
 	Lon         float64               `json:"lon"`
 	Lat         float64               `json:"lat"`
-	ExpiresAt   pgtype.Timestamptz    `json:"expires_at"`
+	ExpiresAt   pgtype.Date           `json:"expires_at"`
+}
+
+type InsertPlaceRow struct {
+	DisplayName *string               `json:"display_name"`
+	FeatureID   string                `json:"feature_id"`
+	Address     nominatim.AddressData `json:"address"`
+	Lat         float64               `json:"lat"`
+	Lon         float64               `json:"lon"`
+	Name        string                `json:"name"`
+	AvgRating   int32                 `json:"avg_rating"`
 }
 
 // InsertPlace
 //
-//	INSERT INTO places(osm_type, osm_id, type, name, display_name, address, lon, lat, expires_at)
-//	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-//	RETURNING place_id, osm_type, osm_id, type, name, display_name, address, lon, lat, created_at, expires_at, feature_id
-func (q *Queries) InsertPlace(ctx context.Context, arg InsertPlaceParams) (Place, error) {
+//	INSERT INTO places(feature_id, type, name, display_name, address, lon, lat, expires_at)
+//	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+//	ON CONFLICT (feature_id) DO UPDATE SET type         = excluded.type,
+//	                                       display_name = excluded.display_name,
+//	                                       address      = excluded.address,
+//	                                       lat          = excluded.lat,
+//	                                       lon          = excluded.lon,
+//	                                       expires_at   = NOW() + '7 days'
+//	RETURNING display_name, feature_id, address, lat, lon, name, 0 AS avg_rating
+func (q *Queries) InsertPlace(ctx context.Context, arg InsertPlaceParams) (InsertPlaceRow, error) {
 	row := q.db.QueryRow(ctx, insertPlace,
-		arg.OsmType,
-		arg.OsmID,
+		arg.FeatureID,
 		arg.Type,
 		arg.Name,
 		arg.DisplayName,
@@ -142,20 +258,15 @@ func (q *Queries) InsertPlace(ctx context.Context, arg InsertPlaceParams) (Place
 		arg.Lat,
 		arg.ExpiresAt,
 	)
-	var i Place
+	var i InsertPlaceRow
 	err := row.Scan(
-		&i.PlaceID,
-		&i.OsmType,
-		&i.OsmID,
-		&i.Type,
-		&i.Name,
 		&i.DisplayName,
-		&i.Address,
-		&i.Lon,
-		&i.Lat,
-		&i.CreatedAt,
-		&i.ExpiresAt,
 		&i.FeatureID,
+		&i.Address,
+		&i.Lat,
+		&i.Lon,
+		&i.Name,
+		&i.AvgRating,
 	)
 	return i, err
 }

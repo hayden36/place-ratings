@@ -24,8 +24,10 @@ type AddressData struct {
 	HouseNumber string `json:"house_number"`
 	Road        string `json:"road"`
 	Town        string `json:"town"`
+	City        string `json:"city"`
 	State       string `json:"state"`
 	Country     string `json:"country"`
+	Postcode    string `json:"postcode"`
 }
 
 type FeatureGeometry struct {

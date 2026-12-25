@@ -35,7 +35,7 @@ SELECT v.visit_id,
        v.created_at,
        v.visited_at,
        u.username,
-       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+       p.feature_id,
        p.name,
        v.place_id
 FROM visits v
@@ -52,7 +52,7 @@ type GetVisitByVisitIdRow struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
 	Username  string             `json:"username"`
-	FeatureID interface{}        `json:"feature_id"`
+	FeatureID string             `json:"feature_id"`
 	Name      string             `json:"name"`
 	PlaceID   int32              `json:"place_id"`
 }
@@ -66,7 +66,7 @@ type GetVisitByVisitIdRow struct {
 //	       v.created_at,
 //	       v.visited_at,
 //	       u.username,
-//	       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+//	       p.feature_id,
 //	       p.name,
 //	       v.place_id
 //	FROM visits v
@@ -96,15 +96,14 @@ SELECT v.visit_id,
        v.user_id,
        v.rating,
        v.content,
-       v.created_at,
        v.visited_at,
-       v.place_id,
        u.username,
-       p.name
+       p.name,
+       p.feature_id
 FROM visits v
          JOIN users u ON u.user_id = v.user_id
          JOIN places p ON v.place_id = p.place_id
-ORDER BY v.visited_at
+ORDER BY v.visited_at DESC
 LIMIT $2::INT OFFSET $1::INT
 `
 
@@ -114,15 +113,14 @@ type GetVisitsParams struct {
 }
 
 type GetVisitsRow struct {
-	VisitID   int32              `json:"visit_id"`
-	UserID    int32              `json:"user_id"`
-	Rating    *int16             `json:"rating"`
-	Content   *string            `json:"content"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	VisitedAt pgtype.Date        `json:"visited_at"`
-	PlaceID   int32              `json:"place_id"`
-	Username  string             `json:"username"`
-	Name      string             `json:"name"`
+	VisitID   int32       `json:"visit_id"`
+	UserID    int32       `json:"user_id"`
+	Rating    *int16      `json:"rating"`
+	Content   *string     `json:"content"`
+	VisitedAt pgtype.Date `json:"visited_at"`
+	Username  string      `json:"username"`
+	Name      string      `json:"name"`
+	FeatureID string      `json:"feature_id"`
 }
 
 // GetVisits
@@ -131,15 +129,14 @@ type GetVisitsRow struct {
 //	       v.user_id,
 //	       v.rating,
 //	       v.content,
-//	       v.created_at,
 //	       v.visited_at,
-//	       v.place_id,
 //	       u.username,
-//	       p.name
+//	       p.name,
+//	       p.feature_id
 //	FROM visits v
 //	         JOIN users u ON u.user_id = v.user_id
 //	         JOIN places p ON v.place_id = p.place_id
-//	ORDER BY v.visited_at
+//	ORDER BY v.visited_at DESC
 //	LIMIT $2::INT OFFSET $1::INT
 func (q *Queries) GetVisits(ctx context.Context, arg GetVisitsParams) ([]GetVisitsRow, error) {
 	rows, err := q.db.Query(ctx, getVisits, arg.Offset, arg.Limit)
@@ -155,11 +152,10 @@ func (q *Queries) GetVisits(ctx context.Context, arg GetVisitsParams) ([]GetVisi
 			&i.UserID,
 			&i.Rating,
 			&i.Content,
-			&i.CreatedAt,
 			&i.VisitedAt,
-			&i.PlaceID,
 			&i.Username,
 			&i.Name,
+			&i.FeatureID,
 		); err != nil {
 			return nil, err
 		}
@@ -179,7 +175,7 @@ SELECT v.visit_id,
        v.created_at,
        v.visited_at,
        (SELECT username FROM users WHERE users.user_id = v.user_id),
-       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+       p.feature_id,
        v.place_id
 FROM visits v
          JOIN places p ON v.place_id = p.place_id
@@ -194,7 +190,7 @@ type GetVisitsByPlaceIdRow struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	VisitedAt pgtype.Date        `json:"visited_at"`
 	Username  string             `json:"username"`
-	FeatureID interface{}        `json:"feature_id"`
+	FeatureID string             `json:"feature_id"`
 	PlaceID   int32              `json:"place_id"`
 }
 
@@ -207,7 +203,7 @@ type GetVisitsByPlaceIdRow struct {
 //	       v.created_at,
 //	       v.visited_at,
 //	       (SELECT username FROM users WHERE users.user_id = v.user_id),
-//	       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+//	       p.feature_id,
 //	       v.place_id
 //	FROM visits v
 //	         JOIN places p ON v.place_id = p.place_id

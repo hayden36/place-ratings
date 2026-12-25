@@ -55,7 +55,9 @@ type appError struct {
 
 func (fn routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := fn(w, r); err != nil {
-		log.Printf("%v\n", err.UnderlyingError)
+		if err.ErrorCode >= 500 {
+			log.Printf("%v", err.UnderlyingError)
+		}
 		writeJSON(w, err.ErrorCode, map[string]string{"error": err.UserMessage})
 		return
 	}
@@ -89,7 +91,7 @@ func main() {
 	mux.Handle("POST /visits", protectedRoute(routeHandler(srv.postNewVisit)))
 	mux.Handle("DELETE /visits/{visitId}", protectedRoute(routeHandler(srv.deleteVisitById)))
 
-	mux.Handle("GET /places", protectedRoute(routeHandler(srv.getAllPlaces)))
+	mux.Handle("GET /places", protectedRoute(routeHandler(srv.getPlaces)))
 	mux.Handle("GET /places/search", protectedRoute(routeHandler(srv.searchPlaces)))
 	mux.Handle("GET /places/{featureId}", protectedRoute(routeHandler(srv.getPlaceByFeatureId)))
 	mux.Handle("GET /places/{featureId}/visits", protectedRoute(routeHandler(srv.getVisitsByFeatureId)))
@@ -98,6 +100,7 @@ func main() {
 	mux.Handle("GET /users", protectedRoute(routeHandler(srv.getAllUsers)))
 	mux.Handle("POST /users/login", routeHandler(srv.logInUser))
 	mux.Handle("POST /users/register", routeHandler(srv.registerUser))
+	mux.Handle("POST /users/logout", protectedRoute(routeHandler(srv.logoutUser)))
 	mux.Handle("GET /users/{userId}", protectedRoute(routeHandler(srv.getUserById)))
 	mux.Handle("GET /users/{userId}/visits", protectedRoute(routeHandler(srv.getVisitsByUserId)))
 

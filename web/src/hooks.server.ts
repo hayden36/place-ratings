@@ -14,11 +14,14 @@ export const handle: Handle = async ({event, resolve}) => {
                 'Cookie': `session=${authCookie}`
             }
         })
+        const userInfoJSON = await userInfoRequest.json()
 
         if (!userInfoRequest.ok) {
             authCookie = null
             event.locals.user = null
             event.cookies.delete("session")
+        } else {
+           event.locals.user =  userInfoJSON
         }
     } catch (e) {
         error(503, "Unable to connect to backend.")

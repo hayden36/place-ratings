@@ -3,7 +3,7 @@ import {redirect} from "@sveltejs/kit";
 import {API_HOST} from "$app/env/private"
 
 export const actions = {
-    login: async ({cookies, request}) => {
+    login: async ({cookies, request, fetch}) => {
         const form = await request.formData()
         const username = form.get("username") || ""
         const password = form.get("password")
@@ -41,7 +41,7 @@ export const actions = {
         redirect(303, "/")
 
     },
-    register: async ({request}) => {
+    register: async ({request, fetch}) => {
         try {
             let form = await request.formData()
             let username = form.get("username")
@@ -51,7 +51,6 @@ export const actions = {
             let loginRequest = await fetch(API_HOST + "/users/register", {
                 method: "POST",
                 body: JSON.stringify({username, password, "turnstile_response": cfTurnstileResponse}),
-                credentials: "include",
                 headers: {
                     "Content-Type": "application/json"
                 }
@@ -68,7 +67,16 @@ export const actions = {
             return {success: false, error: (e as Error).message};
         }
         return {success: true, error: null}
-    }
-} satisfies Actions;
+    },
+    logout: async ({cookies, fetch, locals}) => {
+        await fetch(API_HOST + "/users/logout", {
+            method: "POST"
+        })
+        locals.user = null
+        // cookies.delete("session")
+        // cookies.delete("user_info")
 
-export const csr = true
+        // redirect(303, "/")
+
+    },
+} satisfies Actions;

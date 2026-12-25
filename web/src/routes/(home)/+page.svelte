@@ -1,5 +1,7 @@
 <script lang="ts">
     import type {PageProps} from './$types';
+    import VisitBullet from "#lib/components/VisitBullet.svelte";
+    import PlaceBullet from "#lib/components/PlaceBullet.svelte";
 
     let {data}: PageProps = $props();
 </script>
@@ -11,7 +13,18 @@
 <ol>
     {#each data.visits as visit}
         <li>
-            <a href={`/visits/${visit.visit_id}`}>{visit.name} by {visit.username}</a>
+            <VisitBullet {visit} showsPlace/>
+            <hr>
+        </li>
+    {/each}
+</ol>
+<h2>Top Visited Places</h2>
+<ol>
+    {#each data.places as place}
+        <li>
+            <PlaceBullet {place}/>
+            <p>{place.num_visits} {place.num_visits != 1 ? "visits" :"visit"} </p>
+            <hr>
         </li>
     {/each}
 </ol>

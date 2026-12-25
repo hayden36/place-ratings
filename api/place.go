@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -22,20 +21,18 @@ import (
 func getFeatureFromNominatim(placeId uint64, osmType string) (nominatim.ApiResponse, error) {
 	nominatimRequest, nominatimRequestError := http.NewRequest(http.MethodGet, fmt.Sprintf("https://nominatim.openstreetmap.org/lookup?osm_ids=%s%d&format=geojson", osmType, placeId), nil)
 	if nominatimRequestError != nil {
-		log.Println("malformed request")
-		return nominatim.ApiResponse{}, nominatimRequestError
+		return nominatim.ApiResponse{}, fmt.Errorf("getFeatureFromNominatim: request error: %w", nominatimRequestError)
 	}
 	nominatimRequest.Header.Set("User-Agent", "github.com/hayden36")
 
 	nominatimResponse, nominatimResponseError := http.DefaultClient.Do(nominatimRequest)
 	if nominatimResponseError != nil {
-		log.Println(nominatimResponseError)
-		return nominatim.ApiResponse{}, nominatimResponseError
+		return nominatim.ApiResponse{}, fmt.Errorf("getFeatureFromNominatim: response error: %w", nominatimResponseError)
 	}
 	defer nominatimResponse.Body.Close()
 
-	if nominatimResponse.StatusCode != 200 {
-		log.Printf("nominatim returned %s", nominatimResponse.Status)
+	if nominatimResponse.StatusCode != http.StatusOK {
+		return nominatim.ApiResponse{}, fmt.Errorf("getFeatureFromNominatim: Nominatim returned %v", nominatimResponse.StatusCode)
 	}
 
 	var nominatimApiResponse nominatim.ApiResponse
@@ -43,7 +40,8 @@ func getFeatureFromNominatim(placeId uint64, osmType string) (nominatim.ApiRespo
 	//log.Printf("%s", body)
 	err := json.Unmarshal(body, &nominatimApiResponse)
 	if err != nil {
-		log.Printf("Unmarshall error: %s", err)
+		return nominatim.ApiResponse{}, fmt.Errorf("getFeatureFromNominatim: unmarshal error: %w", err)
+
 	}
 
 	return nominatimApiResponse, nil
@@ -55,7 +53,7 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) *ap
 	var featureIdRegex = regexp.MustCompile(`^/places/[NWR][0-9]+`)
 	if featureIdRegex.MatchString(r.URL.Path) != true {
 		return &appError{
-			UnderlyingError: errors.New("featureId did not match request path regex"),
+			UnderlyingError: errors.New("getPlaceByFeatureId: featureId did not match request path regex"),
 			UserMessage:     "Invalid feature id",
 			ErrorCode:       http.StatusBadRequest,
 		}
@@ -63,7 +61,7 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) *ap
 	osmId, parseErr := strconv.ParseUint(r.PathValue("featureId")[1:], 10, 64)
 	if parseErr != nil {
 		return &appError{
-			UnderlyingError: parseErr,
+			UnderlyingError: fmt.Errorf("getPlaceByFeatureId: error parsing osmId: %w", parseErr),
 			UserMessage:     "Error parsing feature id",
 			ErrorCode:       http.StatusInternalServerError,
 		}
@@ -72,13 +70,13 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) *ap
 
 	place, err := s.q.GetPlaceByFeatureId(r.Context(), r.PathValue("featureId"))
 
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+	if err != nil || place.ExpiresAt.Time.Before(time.Now()) {
+		if errors.Is(err, pgx.ErrNoRows) || place.ExpiresAt.Time.Before(time.Now()) {
 			// add the place if the feature id was not found in the database
 			nominatimFeature, err := getFeatureFromNominatim(osmId, osmType)
 			if err != nil {
 				return &appError{
-					UnderlyingError: err,
+					UnderlyingError: fmt.Errorf("getPlaceByFeatureId: error getting place from Nominatim: %w", err),
 					UserMessage:     "Error fetching feature from Nominatim",
 					ErrorCode:       http.StatusInternalServerError,
 				}
@@ -92,66 +90,88 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) *ap
 				}
 			}
 
-			place, err = s.q.InsertPlace(r.Context(), db.InsertPlaceParams{
-				OsmType:     osmType,
-				OsmID:       nominatimFeature.Features[0].Properties.OsmID,
+			newPlace, err := s.q.InsertPlace(r.Context(), db.InsertPlaceParams{
+				FeatureID:   fmt.Sprintf("%s%d", osmType, nominatimFeature.Features[0].Properties.OsmID),
 				Type:        nominatimFeature.Features[0].Properties.Type,
 				Name:        nominatimFeature.Features[0].Properties.Name,
 				DisplayName: &nominatimFeature.Features[0].Properties.DisplayName,
 				Address:     nominatimFeature.Features[0].Properties.Address,
 				Lon:         float64(nominatimFeature.Features[0].Geometry.Coordinates[0]),
 				Lat:         float64(nominatimFeature.Features[0].Geometry.Coordinates[1]),
-				ExpiresAt:   pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, 7), Valid: true},
+				ExpiresAt:   pgtype.Date(pgtype.Timestamp{Time: time.Now().AddDate(0, 0, 7), Valid: true}),
 			})
 			if err != nil {
 				return &appError{
-					UnderlyingError: err,
+					UnderlyingError: fmt.Errorf("getPlaceByFeatureId: %w", err),
 					UserMessage:     "Internal error",
 					ErrorCode:       http.StatusInternalServerError,
 				}
 			}
-		} else {
-			return &appError{
-				UnderlyingError: err,
-				UserMessage:     "Internal error",
-				ErrorCode:       http.StatusInternalServerError,
-			}
+			writeJSON(w, http.StatusOK, newPlace)
+			return nil
 		}
-	}
-	writeJSON(w, http.StatusOK, place)
-	return nil
-}
 
-func (s *Server) getAllPlaces(w http.ResponseWriter, request *http.Request) *appError {
-	places, err := s.q.GetAllPlaces(request.Context())
-	if err != nil {
 		return &appError{
 			UnderlyingError: err,
-			UserMessage:     "Error retrieving places",
+			UserMessage:     "Internal error",
 			ErrorCode:       http.StatusInternalServerError,
 		}
 	}
-	writeJSON(w, http.StatusOK, places)
+	writeJSON(w, http.StatusOK, place)
+
+	return nil
+}
+
+func (s *Server) getPlaces(w http.ResponseWriter, request *http.Request) *appError {
+	query := request.URL.Query()
+	sortMethod := query.Get("sort")
+	switch sortMethod {
+	case "num_ratings":
+		places, err := s.q.GetPlacesSortByNumberOfRatings(request.Context(), 5)
+		if err != nil {
+			return &appError{
+				UnderlyingError: fmt.Errorf("getPlaces: %w", err),
+				UserMessage:     "Error retrieving places",
+				ErrorCode:       http.StatusInternalServerError,
+			}
+		}
+		writeJSON(w, http.StatusOK, places)
+	default:
+		places, err := s.q.GetAllPlaces(request.Context(), db.GetAllPlacesParams{
+			Limit:  5,
+			Offset: 0,
+		})
+		if err != nil {
+			return &appError{
+				UnderlyingError: fmt.Errorf("getPlaces: %w", err),
+				UserMessage:     "Error retrieving places",
+				ErrorCode:       http.StatusInternalServerError,
+			}
+		}
+		writeJSON(w, http.StatusOK, places)
+	}
+
 	return nil
 }
 
 func (s *Server) searchPlaces(w http.ResponseWriter, request *http.Request) *appError {
-	var places nominatim.ApiResponse
+	var nominatimPlaces nominatim.ApiResponse
+	var places = make([]db.Place, 0)
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("https://nominatim.openstreetmap.org/search?q=%s&format=geojson&addressdetails=1", url.QueryEscape(request.URL.Query().Get("q"))), nil)
 
 	if err != nil {
 		return &appError{
-			UnderlyingError: err,
+			UnderlyingError: fmt.Errorf("searchPlaces: error making Nominatim request: %w", err),
 			UserMessage:     "Error sending request to OpenStreetMap",
 			ErrorCode:       http.StatusInternalServerError,
 		}
 	}
-	//req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
 	req.Header.Set("User-Agent", "github.com/hayden36")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return &appError{
-			UnderlyingError: err,
+			UnderlyingError: fmt.Errorf("searchPlaces: request error: %w", err),
 			UserMessage:     "Erroring sending request to OpenStreetMap",
 			ErrorCode:       http.StatusInternalServerError,
 		}
@@ -159,13 +179,26 @@ func (s *Server) searchPlaces(w http.ResponseWriter, request *http.Request) *app
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
-	err = json.Unmarshal(body, &places)
+
+	err = json.Unmarshal(body, &nominatimPlaces)
 	if err != nil {
 		return &appError{
-			UnderlyingError: err,
-			UserMessage:     "Error receiving data from OpenStreetMap",
+			UnderlyingError: fmt.Errorf("searchPlaces: unmarshal error: %w", err),
+			UserMessage:     "Error parsing data from OpenStreetMap",
 			ErrorCode:       http.StatusInternalServerError,
 		}
+	}
+	// convert them from Nominatim features to our db.Place types
+	for _, v := range nominatimPlaces.Features {
+		places = append(places, db.Place{
+			Type:        v.Properties.Type,
+			Name:        v.Properties.Name,
+			DisplayName: &v.Properties.DisplayName,
+			Address:     v.Properties.Address,
+			Lon:         float64(v.Geometry.Coordinates[1]),
+			Lat:         float64(v.Geometry.Coordinates[0]),
+			FeatureID:   fmt.Sprintf("%s%d", strings.ToUpper(v.Properties.OsmType[:1]), v.Properties.OsmID),
+		})
 	}
 
 	writeJSON(w, http.StatusOK, places)

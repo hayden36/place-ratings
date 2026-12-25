@@ -5,16 +5,18 @@
         place: Place
     }
     let {place}: Props = $props();
+
 </script>
-<li>
+<div>
     <p>
-        <a href={`/places/${place.osm_type.toString().charAt(0).toUpperCase()}${place.osm_id}`}>
+        <a href={`/places/${place.feature_id}`}>
             {place.name}
         </a>
         <br>
-
     </p>
     <address>
-        {place.address.house_number} {place.address.road}, {place.address.city || place.address.town} {place.address.state}, {place.address.postcode} {place.address.country}
+        {place.address.house_number} {place.address.road}
+        <br>{place.address.city || place.address.town}, {place.address.state}<br>
+        {place.address.country}
     </address>
-</li>
+</div>

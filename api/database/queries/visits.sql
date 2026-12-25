@@ -3,15 +3,14 @@ SELECT v.visit_id,
        v.user_id,
        v.rating,
        v.content,
-       v.created_at,
        v.visited_at,
-       v.place_id,
        u.username,
-       p.name
+       p.name,
+       p.feature_id
 FROM visits v
          JOIN users u ON u.user_id = v.user_id
          JOIN places p ON v.place_id = p.place_id
-ORDER BY v.visited_at
+ORDER BY v.visited_at DESC
 LIMIT sqlc.arg('limit')::INT OFFSET sqlc.arg('offset')::INT;
 
 -- name: GetVisitByVisitId :one
@@ -22,7 +21,7 @@ SELECT v.visit_id,
        v.created_at,
        v.visited_at,
        u.username,
-       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+       p.feature_id,
        p.name,
        v.place_id
 FROM visits v
@@ -38,7 +37,7 @@ SELECT v.visit_id,
        v.created_at,
        v.visited_at,
        (SELECT username FROM users WHERE users.user_id = v.user_id),
-       CONCAT(p.osm_type, p.osm_id) AS feature_id,
+       p.feature_id,
        v.place_id
 FROM visits v
          JOIN places p ON v.place_id = p.place_id
