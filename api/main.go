@@ -55,9 +55,9 @@ type appError struct {
 
 func (fn routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := fn(w, r); err != nil {
-		if err.ErrorCode >= 500 {
-			log.Printf("%v", err.UnderlyingError)
-		}
+		//if err.ErrorCode >= 500 {
+		log.Printf("%v", err.UnderlyingError)
+		//}
 		writeJSON(w, err.ErrorCode, map[string]string{"error": err.UserMessage})
 		return
 	}
@@ -74,7 +74,10 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	err = pool.Ping(context.Background())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err = pool.Ping(ctx)
 	if err != nil {
 		log.Fatalln(err)
 	}
