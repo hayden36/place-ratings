@@ -24,19 +24,19 @@ export const actions = {
         }
 
 
-        cookies.set("session", loginRequestData.Value, {
+        cookies.set("session", loginRequestData.session_id, {
             path: "/",
             secure: false,
             httpOnly: true,
             sameSite: false,
-            expires: new Date(Date.parse(loginRequestData.Expires))
+            expires: new Date(Date.parse(loginRequestData.expires_at))
         })
         cookies.set("user_info", username.toString(), {
             path: "/",
             secure: false,
             httpOnly: true,
             sameSite: false,
-            expires: new Date(Date.parse(loginRequestData.Expires))
+            expires: new Date(Date.parse(loginRequestData.expires_at))
         })
         redirect(303, "/")
 
@@ -69,12 +69,14 @@ export const actions = {
         return {success: true, error: null}
     },
     logout: async ({cookies, fetch, locals}) => {
-        await fetch(API_HOST + "/users/logout", {
+        let req = await fetch(API_HOST + "/users/logout", {
             method: "POST"
         })
-        locals.user = null
-        // cookies.delete("session")
-        // cookies.delete("user_info")
+        if (req.ok) {
+            locals.user = null
+            cookies.delete("session")
+            cookies.delete("user_info")
+        }
 
         // redirect(303, "/")
 

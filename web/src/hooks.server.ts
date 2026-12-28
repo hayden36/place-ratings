@@ -8,7 +8,9 @@ export const handle: Handle = async ({event, resolve}) => {
 
     let authCookie = event.cookies.get("session") ?? null
     try {
-        const userInfoRequest = await event.fetch(API_HOST + "/me")
+        const userInfoRequest = await event.fetch(API_HOST + "/me", {
+            headers: {cookie: `session=${authCookie}`}
+        })
         const userInfoJSON = await userInfoRequest.json()
 
         if (!userInfoRequest.ok) {
@@ -27,14 +29,12 @@ export const handle: Handle = async ({event, resolve}) => {
 
     return resolve(event);
 };
-
-export const handleFetch: HandleFetch = async ({request, fetch}) => {
-    if (request.url.startsWith(API_HOST)) {
-
-        request = new Request(
-            request.url.replace(API_HOST, 'http://localhost:8080'),
-            request
-        );
+export const handleFetch: HandleFetch = async ({event, request, fetch}) => {
+    if (request.url.startsWith(API_HOST + '/')) {
+        const session = event.cookies.get('session');
+        if (session) {
+            request.headers.set('cookie', `session=${session}`);
+        }
     }
 
     return fetch(request);

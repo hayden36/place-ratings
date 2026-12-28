@@ -112,16 +112,12 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appErr
 	}
 
 	sessionId := rand.Text()
-
-	cookie := http.Cookie{
-		Name:     "session",
-		Value:    sessionId,
-		Expires:  time.Now().AddDate(0, 0, 2),
-		Secure:   false,
-		HttpOnly: true,
-		Path:     "/",
-		Domain:   "localhost",
+	us := db.UserSession{
+		SessionID: sessionId,
+		UserAgent: nil,
+		ExpiresAt: pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, 7), Valid: true},
 	}
+
 	err = s.q.InsertUserSession(request.Context(), db.InsertUserSessionParams{
 		SessionID: sessionId,
 		UserID:    user.UserID,
@@ -138,7 +134,7 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appErr
 			ErrorCode:       http.StatusInternalServerError,
 		}
 	}
-	writeJSON(w, http.StatusOK, cookie)
+	writeJSON(w, http.StatusOK, us)
 	return nil
 }
 
@@ -282,6 +278,7 @@ func (s *Server) logoutUser(w http.ResponseWriter, r *http.Request) *appError {
 			ErrorCode:       http.StatusInternalServerError,
 		}
 	}
+	writeJSON(w, http.StatusOK, "ok")
 	return nil
 
 }
