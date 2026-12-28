@@ -124,7 +124,37 @@ func (s *Server) getPlaceByFeatureId(w http.ResponseWriter, r *http.Request) *ap
 
 func (s *Server) getPlaces(w http.ResponseWriter, request *http.Request) *appError {
 	query := request.URL.Query()
+
 	sortMethod := query.Get("sort")
+	sortMethod = strings.TrimSpace(sortMethod)
+
+	limitKey := query.Get("limit")
+	if strings.TrimSpace(limitKey) == "" {
+		limitKey = "5"
+	}
+	limit, err := strconv.ParseUint(limitKey, 10, 32)
+	if err != nil || limit > 50 || limit <= 0 {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Invalid `limit` value",
+			ErrorCode:       http.StatusBadRequest,
+		}
+	}
+
+	offsetKey := query.Get("offset")
+	if strings.TrimSpace(offsetKey) == "" {
+		offsetKey = "0"
+	}
+	offset, err := strconv.ParseUint(offsetKey, 10, 32)
+	if err != nil || offset > 50 || offset < 0 {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Invalid `offset` value",
+			ErrorCode:       http.StatusBadRequest,
+		}
+	}
+
+	// todo: maybe better validation methods
 	switch sortMethod {
 	case "num_ratings":
 		places, err := s.q.GetPlacesSortByNumberOfRatings(request.Context(), 5)
@@ -136,10 +166,12 @@ func (s *Server) getPlaces(w http.ResponseWriter, request *http.Request) *appErr
 			}
 		}
 		writeJSON(w, http.StatusOK, places)
-	default:
+	case "":
+		fallthrough
+	case "name":
 		places, err := s.q.GetAllPlaces(request.Context(), db.GetAllPlacesParams{
-			Limit:  5,
-			Offset: 0,
+			Limit:  int32(limit),
+			Offset: int32(offset),
 		})
 		if err != nil {
 			return &appError{
@@ -149,6 +181,12 @@ func (s *Server) getPlaces(w http.ResponseWriter, request *http.Request) *appErr
 			}
 		}
 		writeJSON(w, http.StatusOK, places)
+	default:
+		return &appError{
+			UnderlyingError: nil,
+			UserMessage:     "Invalid `sort` value.",
+			ErrorCode:       http.StatusBadRequest,
+		}
 	}
 
 	return nil
@@ -195,8 +233,8 @@ func (s *Server) searchPlaces(w http.ResponseWriter, request *http.Request) *app
 			Name:        v.Properties.Name,
 			DisplayName: &v.Properties.DisplayName,
 			Address:     v.Properties.Address,
-			Lon:         float64(v.Geometry.Coordinates[1]),
-			Lat:         float64(v.Geometry.Coordinates[0]),
+			Lon:         float64(v.Geometry.Coordinates[0]), // geojson uses lon,lat
+			Lat:         float64(v.Geometry.Coordinates[1]),
 			FeatureID:   fmt.Sprintf("%s%d", strings.ToUpper(v.Properties.OsmType[:1]), v.Properties.OsmID),
 		})
 	}

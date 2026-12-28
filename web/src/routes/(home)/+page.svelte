@@ -19,12 +19,16 @@
     {/each}
 </ol>
 <h2>Top Visited Places</h2>
-<ol>
+<ol style="display: grid; justify-content: center; gap:0.5rem; grid-template-columns: repeat(2, 40dvw); grid-template-rows: repeat(auto-fit, 1fr);">
     {#each data.places as place}
-        <li>
+        <li style="border: 2px solid white;
+        border-radius: 12px;
+        display: flex;
+        justify-content: center;
+        flex-direction: column;
+        padding: 1rem;">
             <PlaceBullet {place}/>
-            <p>{place.num_visits} {place.num_visits != 1 ? "visits" :"visit"} </p>
-            <hr>
+            <p>{place.num_visits} {place.num_visits != 1 ? "visits" : "visit"} </p>
         </li>
     {/each}
 </ol>

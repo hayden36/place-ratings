@@ -13,6 +13,7 @@
     {#each data.visits as visit}
         <li>
             <VisitBullet {visit} showsPlace={true}/>
+            <hr>
         </li>
     {/each}
 </ul>

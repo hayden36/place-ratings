@@ -18,6 +18,7 @@
             new Marker()
                 .setLngLat([data.place.lon, data.place.lat])
                 .addTo(map);
+        return () => map.remove();
         }
     );
 </script>
