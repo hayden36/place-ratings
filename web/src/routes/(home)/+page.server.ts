@@ -1,13 +1,22 @@
 import type {PageServerLoad} from './$types';
 import {API_HOST} from "$app/env/private"
-import type {Place, Visit} from "#lib/APITypes";
+import type {ApiError, Place, Visit} from "#lib/APITypes.ts";
+import {error} from "@sveltejs/kit";
 
 export const load: PageServerLoad = async ({fetch}) => {
     let visitsRequest = await fetch(API_HOST + "/visits")
-    let placesRequest = await fetch(API_HOST + "/places?sort=num_ratings")
+    if (!visitsRequest.ok) {
+        const err: ApiError = await visitsRequest.json()
+        error(visitsRequest.status, err.error)
+    }
     const visits: Visit[] = await visitsRequest.json()
+
+    let placesRequest = await fetch(API_HOST + "/places?sort=num_ratings")
+    if (!placesRequest.ok) {
+        const err: ApiError = await placesRequest.json()
+        error(placesRequest.status, err.error)
+    }
     const places: Place[] = await placesRequest.json()
-    // TOOD: check for errors
     return {
         visits: visits,
         places: places

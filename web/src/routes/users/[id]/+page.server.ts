@@ -1,20 +1,22 @@
 import type {PageServerLoad} from "./$types"
 import {error} from "@sveltejs/kit";
 import {API_HOST} from "$app/env/private";
-import type {User, Visit} from "#lib/APITypes.d.ts";
+import type {ApiError, User, Visit} from "#lib/APITypes.ts";
 
 export const load: PageServerLoad = async ({params, fetch}) => {
-    let user = await fetch(API_HOST + "/users/" + params.id)
-    let visits = await fetch(API_HOST + "/users/" + params.id + "/visits")
-    let userJSON: User = await user.json()
-    let visitsJSON: Visit[] = await visits.json()
+    let userRequest = await fetch(API_HOST + "/users/" + params.id)
+    if (!userRequest.ok) {
+        const err: ApiError = await userRequest.json()
+        error(userRequest.status, err.error)
+    }
+    let userJSON: User = await userRequest.json()
 
-    if (user.status != 200) {
-        error(user.status, userJSON.error)
+    let visitsRequest = await fetch(API_HOST + "/users/" + params.id + "/visits")
+    if (!userRequest.ok) {
+        const err: ApiError = await userRequest.json()
+        error(userRequest.status, err.error)
     }
-    if (visits.status != 200) {
-        error(visits.status, visitsJSON.error)
-    }
+    let visitsJSON: Visit[] = await visitsRequest.json()
 
     return {
         user: userJSON,

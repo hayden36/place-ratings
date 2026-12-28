@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type {Place} from "#lib/APITypes.d.ts";
+    import type {Place} from "#lib/APITypes.ts";
     import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
     import {AttributionControl, Map, Marker, setWorkerUrl} from "maplibre-gl";
     import 'maplibre-gl/dist/maplibre-gl.css';

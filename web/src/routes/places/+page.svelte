@@ -24,5 +24,5 @@
         </div>
     {/each}
 </div>
-<button disabled="{pageNumber == 0}" onclick={goto(`?page=${pageNumber-1}`)}>Previous Page</button>
-<button onclick={goto(`?page=${pageNumber+1}`)}>Next Page</button>
+<button disabled="{pageNumber == 0}" onclick={() => goto(`?page=${pageNumber-1}`)}>Previous Page</button>
+<button onclick={() => goto(`?page=${pageNumber+1}`)}>Next Page</button>

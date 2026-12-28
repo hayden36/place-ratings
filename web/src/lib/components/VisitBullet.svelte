@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type {Visit} from "#lib/APITypes.d.ts";
+    import type {Visit} from "#lib/APITypes.ts";
 
     interface Props {
         visit: Visit;

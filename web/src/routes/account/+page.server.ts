@@ -73,9 +73,9 @@ export const actions = {
             method: "POST"
         })
         if (req.ok) {
-            locals.user = null
             cookies.delete("session")
             cookies.delete("user_info")
+            locals.user = null
         }
 
         // redirect(303, "/")

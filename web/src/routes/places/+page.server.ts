@@ -1,7 +1,7 @@
 import type {PageServerLoad} from './$types';
 import {API_HOST} from "$app/env/private";
 import {error} from "@sveltejs/kit";
-import type {Place} from "#lib/APITypes";
+import type {ApiError, Place} from "#lib/APITypes.ts";
 
 export const load: PageServerLoad = async ({fetch, url}) => {
     let pageNumber = Number(url.searchParams.get("page")) ?? 0
@@ -16,10 +16,13 @@ export const load: PageServerLoad = async ({fetch, url}) => {
     apiUrl.searchParams.append("sort", sortMethod.toString())
     const placesRequest = await fetch(apiUrl)
 
-    const placeJSON: Place[] = await placesRequest.json()
     if (!placesRequest.ok) {
-        error(placesRequest.status, placeJSON.error)
+        const err: ApiError = await placesRequest.json()
+        error(placesRequest.status, err.error)
     }
+    const placeJSON: Place[] = await placesRequest.json()
+
+
     return {
         places: placeJSON,
         pageNumber

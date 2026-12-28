@@ -17,7 +17,7 @@
 {#if data.visit.rating}
     <p>{data.visit.rating}/5 stars</p>
 {/if}
-{#if data.visit && data.visit.content.trim() != ""}
+{#if data.visit.content && data.visit.content.trim() != ""}
     <p>Visit body: {data.visit.content}</p>
 {/if}
 

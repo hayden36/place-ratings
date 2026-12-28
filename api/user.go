@@ -27,7 +27,7 @@ type AuthenticationRequest struct {
 	CfTurnstileResponse string `json:"turnstile_response"`
 }
 
-func authenticateUser(w http.ResponseWriter, request *http.Request) (AuthenticationRequest, error) {
+func validateTurnstileToken(w http.ResponseWriter, request *http.Request) (AuthenticationRequest, error) {
 	requestBody, err := io.ReadAll(request.Body)
 	var authenticationRequest AuthenticationRequest
 	jsonErr := json.Unmarshal(requestBody, &authenticationRequest)
@@ -70,7 +70,7 @@ func authenticateUser(w http.ResponseWriter, request *http.Request) (Authenticat
 }
 
 func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appError {
-	authenticationRequest, err := authenticateUser(w, request)
+	authenticationRequest, err := validateTurnstileToken(w, request)
 	if err != nil {
 		if errors.Is(err, turnstile.ErrFailedTurnstile) {
 			return &appError{
@@ -139,12 +139,29 @@ func (s *Server) logInUser(w http.ResponseWriter, request *http.Request) *appErr
 }
 
 func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) *appError {
-	authenticationRequest, err := authenticateUser(w, request)
+	authenticationRequest, err := validateTurnstileToken(w, request)
 	if err != nil {
 		return &appError{
 			UnderlyingError: err,
 			UserMessage:     "Error registering user",
 			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+	user, err := s.q.GetUserByUsername(request.Context(), authenticationRequest.Username)
+
+	// meaning the username does not exist
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "Internal error",
+			ErrorCode:       http.StatusInternalServerError,
+		}
+	}
+	if user.Username == authenticationRequest.Username {
+		return &appError{
+			UnderlyingError: err,
+			UserMessage:     "User already exists",
+			ErrorCode:       http.StatusConflict,
 		}
 	}
 
@@ -165,6 +182,8 @@ func (s *Server) registerUser(w http.ResponseWriter, request *http.Request) *app
 		Username:     authenticationRequest.Username,
 		PasswordHash: string(hash),
 	})
+	// todo: catch if username already exists
+
 	if userErr != nil {
 		return &appError{
 			UnderlyingError: err,

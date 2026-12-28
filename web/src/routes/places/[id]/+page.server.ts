@@ -1,20 +1,22 @@
 import type {Actions, PageServerLoad} from './$types';
 import {error} from "@sveltejs/kit";
 import {API_HOST} from "$app/env/private";
-import type {Place, Visit} from "#lib/APITypes.d.ts";
+import type {ApiError, Place, Visit} from "#lib/APITypes.ts";
 
 export const load: PageServerLoad = async ({params, fetch}) => {
     const placeRequest = await fetch(API_HOST + "/places/" + params.id)
-    const placeJSON: Place = await placeRequest.json()
     if (!placeRequest.ok) {
-        error(placeRequest.status, placeJSON.error)
+        const apiErr: ApiError = await placeRequest.json()
+        error(placeRequest.status, apiErr.error)
     }
+    const placeJSON: Place = await placeRequest.json()
 
     const visitsRequest = await fetch(API_HOST + `/places/${params.id}/visits`)
-    const visitsJSON: Visit[] = await visitsRequest.json()
     if (!visitsRequest.ok) {
-        error(visitsRequest.status, visitsJSON.error)
+        const apiErr: ApiError = await visitsRequest.json()
+        error(visitsRequest.status, apiErr.error)
     }
+    const visitsJSON: Visit[] = await visitsRequest.json()
 
     return {
         place: placeJSON,
@@ -32,14 +34,16 @@ export const actions = {
             return {success: false, error: "Invalid featureId."};
         }
 
+
         let rating = formData.get("rating")?.toString()
 
         let visit: Visit = {
+            name: "", user_id: 0, username: "", visit_id: 0, // default as they dont matter
             content: formData.get("content")?.toString() ?? null,
             created_at: new Date(Date.now()),
             feature_id: featureId,
             rating: (rating == null || rating.trim() == "") ? null : Number(rating),
-            visited_at: formData.get("visit_date")?.toString()
+            visited_at: formData.get("visit_date")?.toString() ?? new Date(Date.now()).toDateString()
         }
 
         if (visit.rating && (visit.rating > 5 || visit.rating < 1)) {
@@ -57,6 +61,5 @@ export const actions = {
         }
 
         return {success: true}
-        // console.info(newReviewRequest)
     }
 } satisfies Actions;

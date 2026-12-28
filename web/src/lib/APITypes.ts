@@ -24,6 +24,10 @@ type PlaceAddress = {
     country: string;
 }
 
+export interface ApiError {
+    error: string
+}
+
 export interface Visit {
     visit_id: number;
     user_id: number;
@@ -34,7 +38,6 @@ export interface Visit {
     visited_at: string;
     username: string;
     feature_id: string;
-    error?: string
 }
 
 export interface User {
