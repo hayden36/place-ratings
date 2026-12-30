@@ -15,7 +15,7 @@
             const map = new Map({
                 container: container,
                 attributionControl: false,
-                style: "https://tiles.openfreemap.org/styles/bright",
+                style: "https://tiles.openfreemap.org/styles/positron",
                 center: [place.lon, place.lat],
                 zoom: 14,
                 interactive: false,

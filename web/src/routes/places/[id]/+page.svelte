@@ -13,7 +13,8 @@
                 style: "https://tiles.openfreemap.org/styles/bright",
                 center: [data.place.lon, data.place.lat],
                 zoom: 14,
-                interactive: true
+                interactive: true,
+                minZoom: 8,
             });
             new Marker()
                 .setLngLat([data.place.lon, data.place.lat])
@@ -21,6 +22,7 @@
         return () => map.remove();
         }
     );
+    let placeAddressString = `${data.place.address.house_number} ${data.place.address.road}, ${data.place.address.town || data.place.address.city}, ${data.place.address.state}, ${data.place.address.postcode}`
 </script>
 
 <dialog id="addReviewDialog">
@@ -52,14 +54,13 @@
     <title>{data.place.name} visits</title>
 </svelte:head>
 <h1>{data.place.name}</h1>
-<h2>{data.place.address.house_number} {data.place.address.road}, {data.place.address.town || data.place.address.city}
-    , {data.place.address.state}, {data.place.address.postcode}</h2>
-<h2>Average rating: {data.place.avg_rating}</h2>
+<h2>{placeAddressString}</h2>
+<p>{data.visits.length} reviews | Average rating: {data.place.avg_rating}/5</p>
 <hr>
 <noscript>
     <p>Enable JavaScript to view the map.</p>
 </noscript>
-<div id="map" style="height: 400px"></div>
+<div id="map" style="height: 400px; margin: 0 2rem 0 2rem;"></div>
 <h2>Visits</h2>
 <button command="show-modal" commandfor="addReviewDialog">Add Visit</button>
 {#if form?.success == false}
