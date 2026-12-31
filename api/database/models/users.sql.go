@@ -53,7 +53,8 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 const getUserById = `-- name: GetUserById :one
 SELECT u.user_id,
        u.username,
-       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
+       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating, -- COALESCE as sqlc has trouble converting NULL to go types,
+       COUNT(v.*) as num_ratings
 FROM users u
          -- left join for users that have no visits
          LEFT JOIN visits v ON v.user_id = u.user_id
@@ -62,16 +63,18 @@ GROUP BY u.username, u.user_id
 `
 
 type GetUserByIdRow struct {
-	UserID    int32       `json:"user_id"`
-	Username  string      `json:"username"`
-	AvgRating interface{} `json:"avg_rating"`
+	UserID     int32       `json:"user_id"`
+	Username   string      `json:"username"`
+	AvgRating  interface{} `json:"avg_rating"`
+	NumRatings int64       `json:"num_ratings"`
 }
 
 // GetUserById
 //
 //	SELECT u.user_id,
 //	       u.username,
-//	       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating -- COALESCE as sqlc has trouble converting NULL to go types,
+//	       COALESCE(ROUND(AVG(v.rating), 2), 0) AS avg_rating, -- COALESCE as sqlc has trouble converting NULL to go types,
+//	       COUNT(v.*) as num_ratings
 //	FROM users u
 //	         -- left join for users that have no visits
 //	         LEFT JOIN visits v ON v.user_id = u.user_id
@@ -80,7 +83,12 @@ type GetUserByIdRow struct {
 func (q *Queries) GetUserById(ctx context.Context, userID int32) (GetUserByIdRow, error) {
 	row := q.db.QueryRow(ctx, getUserById, userID)
 	var i GetUserByIdRow
-	err := row.Scan(&i.UserID, &i.Username, &i.AvgRating)
+	err := row.Scan(
+		&i.UserID,
+		&i.Username,
+		&i.AvgRating,
+		&i.NumRatings,
+	)
 	return i, err
 }
 
